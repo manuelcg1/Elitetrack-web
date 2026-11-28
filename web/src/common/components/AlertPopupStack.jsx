@@ -13,14 +13,14 @@ import WifiOffIcon from '@mui/icons-material/WifiOff';
 import WifiIcon from '@mui/icons-material/Wifi';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 
-const severityColors = {
+export const severityColors = {
   critical: '#D32F2F',
   high: '#F57C00',
   medium: '#FBC02D',
   low: '#1976D2',
 };
 
-const iconByType = {
+export const iconByType = {
   speed: SpeedIcon,
   deviceOverspeed: SpeedIcon,
   hardCornering: RotateRightIcon,

@@ -76,6 +76,74 @@ export const dismissAllRecentEvents = (userId) => {
 const isDismissed = (dismissed, event) =>
   Boolean(dismissed.ids[event.id]) || (Date.parse(event.eventTime) || 0) <= dismissed.clearedBefore;
 
+// Alertas agrupadas: se recuerda hasta qué momento se quitó la entrada; si la alerta se
+// repite después, vuelve a aparecer.
+const alertDismissKey = (key) => `alert:${key}`;
+
+export const dismissRecentAlert = (userId, entry) => {
+  if (!userId || !entry?.key) return;
+  const dismissed = readDismissed(userId);
+  dismissed.ids[alertDismissKey(entry.key)] = Date.parse(entry.eventTime) || Date.now();
+  writeDismissed(userId, dismissed);
+};
+
+const isAlertDismissed = (dismissed, event) => {
+  const eventTime = Date.parse(event.eventTime) || 0;
+  const hiddenUntil = Number(dismissed.ids[alertDismissKey(`${event.alertId}-${event.deviceId}`)]);
+  return eventTime <= dismissed.clearedBefore || Boolean(hiddenUntil && eventTime <= hiddenUntil);
+};
+
+// ── Última vez que el usuario abrió la campana ───────────────
+const seenKey = (userId) => `eventsSeen:${userId}`;
+
+export const readBellSeen = (userId) => {
+  try {
+    return Number(window.localStorage.getItem(seenKey(userId))) || 0;
+  } catch {
+    return 0;
+  }
+};
+
+export const writeBellSeen = (userId, value) => {
+  try {
+    window.localStorage.setItem(seenKey(userId), String(value));
+  } catch {
+    // sin localStorage: se recuerda hasta recargar
+  }
+};
+
+// ── Alertas del módulo Alertas con canal "Campana" ───────────
+// Requiere acceso al módulo Alertas; sin él, el servidor responde 403 y solo se verán
+// las alertas que lleguen en vivo.
+export const loadRecentAlerts = async ({ userId, hours = RECENT_EVENTS_HOURS }) => {
+  const dateFrom = new Date(Date.now() - hours * HOUR_MS).toISOString();
+  const lists = await Promise.all(
+    ['open', 'acknowledged'].map((status) =>
+      getJson(
+        `/api/alert-events?${new URLSearchParams({ status, dateFrom, limit: '500' }).toString()}`,
+      ),
+    ),
+  );
+  const dismissed = readDismissed(userId);
+  const events = lists
+    .flat()
+    .filter((event) => event.attributes?.bell && !isAlertDismissed(dismissed, event));
+  // El nombre de la alerta no se guarda con el evento: solo llega en vivo. Se completa aquí.
+  if (events.some((event) => !event.alertName)) {
+    try {
+      const names = Object.fromEntries(
+        (await getJson('/api/alerts')).map((alert) => [alert.id, alert.name]),
+      );
+      events.forEach((event) => {
+        event.alertName = event.alertName || names[event.alertId];
+      });
+    } catch {
+      // sin nombres: se muestra el mensaje del evento
+    }
+  }
+  return events;
+};
+
 // ── Notificaciones aplicables ────────────────────────────────
 const matchesNotification = (notification, event) => {
   if (notification.type !== event.type) return false;

@@ -259,6 +259,11 @@ public class AlertProcessor extends BasePositionHandler {
                 alert, AlertNotificationService.CHANNEL_PLATFORM, true);
     }
 
+    private boolean isBellEnabled(Alert alert) {
+        return alertNotificationService.isChannelEnabled(
+                alert, AlertNotificationService.CHANNEL_BELL, false);
+    }
+
     private boolean appliesToDevice(AlertCache.CachedAlert cachedAlert, long deviceId, long deviceGroupId)
             throws StorageException {
         return alertSecurity.alertAppliesToDevice(
@@ -352,7 +357,10 @@ public class AlertProcessor extends BasePositionHandler {
         event.setLongitude(position.getLongitude());
         event.setAddress(position.getAddress());
         event.setGeofenceId(geofenceId);
-        event.set("platform", isPlatformEnabled(alert));
+        boolean platform = isPlatformEnabled(alert);
+        boolean bell = isBellEnabled(alert);
+        event.set("platform", platform);
+        event.set("bell", bell);
         Device device = cacheManager.getObject(Device.class, position.getDeviceId());
         event.setGroupId(device != null ? device.getGroupId() : 0);
         event.setAlertName(alert.getName());
@@ -365,7 +373,8 @@ public class AlertProcessor extends BasePositionHandler {
                     .ifPresent(driver -> event.setDriverName(driver.getName()));
         }
         event.setId(storage.addObject(event, new Request(new Columns.Exclude("id"))));
-        if (isPlatformEnabled(alert)) {
+        // El navegador decide con "platform" y "bell" si muestra la ventana, la campana o ambas.
+        if (platform || bell) {
             connectionManager.updateAlertEvent(true, event);
         }
         alertNotificationService.sendAsync(alert, event);

@@ -5,6 +5,7 @@ import { sessionReducer as session } from './session';
 import { devicesReducer as devices } from './devices';
 import { eventsReducer as events } from './events';
 import { alertEventsReducer as alertEvents } from './alertEvents';
+import { bellReducer as bell } from './bell';
 import { motionReducer as motion } from './motion';
 import { geofencesReducer as geofences } from './geofences';
 import { groupsReducer as groups } from './groups';
@@ -21,6 +22,7 @@ const reducer = combineReducers({
   devices,
   events,
   alertEvents,
+  bell,
   motion,
   geofences,
   groups,
@@ -36,6 +38,7 @@ export { sessionActions } from './session';
 export { devicesActions } from './devices';
 export { eventsActions } from './events';
 export { alertEventsActions } from './alertEvents';
+export { bellActions } from './bell';
 export { motionActions } from './motion';
 export { geofencesActions } from './geofences';
 export { groupsActions } from './groups';
