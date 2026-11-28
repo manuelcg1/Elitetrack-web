@@ -21,6 +21,8 @@ import DeviceVisibilityControl from './DeviceVisibilityControl';
 import GeofencePanel from './GeofencePanel';
 import { useAttributePreference } from '../common/util/preferences';
 
+const PANEL_WIDTH = 330;
+
 const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOpen }) => ({
   root: {
     height: '100%',
@@ -89,10 +91,10 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     [theme.breakpoints.up('md')]: {
       position: 'fixed',
       left: sidebarLeft,
-      top: 44,
-      width: 288,
-      height: `calc(100% - ${theme.spacing(11)})`,
-      maxHeight: 640,
+      top: 16,
+      width: PANEL_WIDTH,
+      height: 'calc(100% - 32px)',
+      maxHeight: 720,
       zIndex: 5,
       display: sidebarOpen ? 'flex' : 'none',
     },
@@ -100,7 +102,7 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
       position: 'fixed',
       left: 12,
       top: 66,
-      width: 'min(336px, calc(100% - 24px))',
+      width: `min(${PANEL_WIDTH + 6}px, calc(100% - 24px))`,
       height: 'min(620px, calc(100% - 84px - env(safe-area-inset-bottom)))',
       zIndex: 5,
       display: sidebarOpen ? 'flex' : 'none',
@@ -109,13 +111,9 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
   header: {
     pointerEvents: 'auto',
     zIndex: 6,
-    borderRadius: '8px 8px 0 0',
+    borderRadius: '16px 16px 0 0',
     boxShadow: 'none',
-    borderBottom: `1px solid ${theme.palette.divider}`,
-    [theme.breakpoints.down('md')]: {
-      borderRadius: '12px 12px 0 0',
-      boxShadow: 'none',
-    },
+    paddingBottom: theme.spacing(0.5),
   },
   middle: { flex: 1, display: 'grid', minHeight: 0 },
   contentMap: { pointerEvents: 'auto', gridArea: '1 / 1' },
@@ -125,31 +123,23 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     zIndex: 4,
     display: 'flex',
     minHeight: 0,
-    borderRadius: '0 0 8px 8px',
+    borderRadius: '0 0 16px 16px',
     overflow: 'hidden',
     boxShadow: 'none',
-    [theme.breakpoints.down('md')]: {
-      borderRadius: '0 0 12px 12px',
-      backgroundColor: theme.palette.background.paper,
-    },
+    backgroundColor: theme.palette.background.paper,
   },
   panel: {
     height: '100%',
     minHeight: 0,
     display: 'flex',
     flexDirection: 'column',
-    [theme.breakpoints.up('md')]: {
-      borderRadius: 8,
-      overflow: 'hidden',
-      boxShadow: '0 18px 50px rgba(15, 23, 42, 0.18)',
-      backgroundColor: theme.palette.background.paper,
-    },
+    borderRadius: 16,
+    overflow: 'hidden',
+    border: `1px solid ${theme.palette.divider}`,
+    boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 44px rgba(15, 23, 42, 0.16)',
+    backgroundColor: theme.palette.background.paper,
     [theme.breakpoints.down('md')]: {
       flex: 1,
-      borderRadius: 12,
-      overflow: 'hidden',
-      boxShadow: '0 18px 46px rgba(15, 23, 42, 0.22)',
-      backgroundColor: theme.palette.background.paper,
     },
   },
   drawerPaper: {
@@ -253,7 +243,9 @@ const MainPage = () => {
   const onEventsClick = useCallback(() => setEventsOpen(true), []);
   const navigationWidth = desktop ? (navigationCollapsed ? 72 : 224) : 0;
   const sidebarLeft = navigationWidth + 14;
-  const desktopPadding = desktop ? navigationWidth + (activePanel ? 324 : 24) : undefined;
+  const desktopPadding = desktop
+    ? navigationWidth + (activePanel ? PANEL_WIDTH + 36 : 24)
+    : undefined;
   const { classes } = useStyles({ navigationWidth, sidebarLeft, sidebarOpen: !!activePanel });
 
   useEffect(() => {
@@ -278,6 +270,12 @@ const MainPage = () => {
         filteredPositions={visiblePositions}
         selectedPosition={selectedPosition}
         hasVisibleDevices={hasVisibleDevices}
+        mapStart={desktop ? navigationWidth + (activePanel ? PANEL_WIDTH + 14 : 0) : 0}
+        onShowAllDevices={() =>
+          dispatch(
+            deviceVisibilityActions.setAll({ deviceIds: Object.keys(devices), visible: true }),
+          )
+        }
         onEventsClick={onEventsClick}
         desktopPadding={desktopPadding}
         notificationLocation={location.state?.notificationLocation}

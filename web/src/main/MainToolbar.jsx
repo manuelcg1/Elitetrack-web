@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
-  Toolbar,
+  Box,
   IconButton,
   OutlinedInput,
   InputAdornment,
@@ -20,42 +20,30 @@ import {
   Tooltip,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
+import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
+import SearchIcon from '@mui/icons-material/Search';
 import TuneIcon from '@mui/icons-material/Tune';
 import { useTranslation } from '../common/components/LocalizationProvider';
 import { useDeviceReadonly } from '../common/util/permissions';
 import DeviceRow from './DeviceRow';
+import { PanelHeader } from './components/PanelHeader';
 
 const useStyles = makeStyles()((theme) => ({
   toolbar: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: theme.spacing(1),
     position: 'relative',
-    minHeight: 52,
-    padding: theme.spacing(1, 1.25),
-    overflow: 'hidden',
     backgroundColor: theme.palette.background.paper,
-    [theme.breakpoints.down('md')]: {
-      minHeight: 54,
-      padding: theme.spacing(0.75, 1),
-      borderBottom: `1px solid ${theme.palette.divider}`,
-    },
   },
-  search: {
-    minWidth: 0,
-    flex: '1 1 auto',
+  searchRow: {
+    padding: theme.spacing(0, 2, 0.5),
   },
-  iconButton: {
-    flex: '0 0 auto',
-    width: 38,
-    height: 38,
-    [theme.breakpoints.down('sm')]: {
-      width: 34,
-      height: 34,
-      padding: 6,
-    },
+  addButton: {
+    color: theme.palette.common.white,
+    backgroundColor: theme.palette.success.main,
+    boxShadow: `0 4px 12px ${alpha(theme.palette.success.main, 0.35)}`,
+    '&:hover': { backgroundColor: theme.palette.success.dark },
+    '&.Mui-disabled': { backgroundColor: theme.palette.action.disabledBackground },
   },
   filterPanel: {
     display: 'flex',
@@ -97,39 +85,74 @@ const MainToolbar = ({
   const deviceStatusCount = (status) =>
     Object.values(devices).filter((device) => device.status === status).length;
 
-  const hasActiveFilter = filter.statuses.length > 0 || filter.groups.length > 0 || filterMap;
+  const hasActiveFilter =
+    filter.statuses.length > 0 || filter.groups.length > 0 || filterMap || !!filterSort;
+  const visibleById = useSelector((state) => state.deviceVisibility.byId);
+  const deviceIds = Object.keys(devices);
+  const visibleCount = deviceIds.filter((id) => visibleById[id] === true).length;
 
   return (
-    <Toolbar ref={toolbarRef} className={classes.toolbar}>
-      <OutlinedInput
-        ref={inputRef}
-        className={classes.search}
-        placeholder={t('sharedSearchDevices')}
-        value={keyword}
-        onChange={(event) => setKeyword(event.target.value)}
-        onFocus={() => setDevicesAnchorEl(toolbarRef.current)}
-        onBlur={() => setDevicesAnchorEl(null)}
-        endAdornment={
-          <InputAdornment position="end">
-            <IconButton size="small" edge="end" onClick={() => setFilterAnchorEl(inputRef.current)}>
-              <Badge color="info" variant="dot" invisible={!hasActiveFilter}>
-                <TuneIcon fontSize="small" />
-              </Badge>
+    <Box ref={toolbarRef} className={classes.toolbar}>
+      <PanelHeader
+        icon={<DirectionsCarIcon sx={{ fontSize: 20 }} />}
+        title="Vehículos"
+        subtitle={`${visibleCount} de ${deviceIds.length} visibles en el mapa`}
+      >
+        <Tooltip title="Filtros">
+          <IconButton
+            size="small"
+            aria-label="Filtros"
+            onClick={() => setFilterAnchorEl(inputRef.current)}
+          >
+            <Badge color="info" variant="dot" invisible={!hasActiveFilter}>
+              <TuneIcon fontSize="small" />
+            </Badge>
+          </IconButton>
+        </Tooltip>
+        <Tooltip
+          open={!deviceReadonly && deviceIds.length === 0}
+          title={t('deviceRegisterFirst')}
+          arrow
+        >
+          <span>
+            <IconButton
+              size="small"
+              aria-label={t('sharedAdd')}
+              onClick={() => navigate('/settings/device')}
+              disabled={deviceReadonly}
+              className={classes.addButton}
+            >
+              <AddIcon fontSize="small" />
             </IconButton>
-          </InputAdornment>
-        }
-        size="small"
-        fullWidth
-        sx={{
-          borderRadius: 2,
-          backgroundColor: 'action.hover',
-          height: { xs: 38, md: 40 },
-          fontSize: { xs: '0.85rem', sm: '0.9rem' },
-          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
-          '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' },
-          '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'success.main' },
-        }}
-      />
+          </span>
+        </Tooltip>
+      </PanelHeader>
+      <div className={classes.searchRow}>
+        <OutlinedInput
+          ref={inputRef}
+          placeholder={t('sharedSearchDevices')}
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          onFocus={() => setDevicesAnchorEl(toolbarRef.current)}
+          onBlur={() => setDevicesAnchorEl(null)}
+          startAdornment={
+            <InputAdornment position="start">
+              <SearchIcon fontSize="small" color="disabled" />
+            </InputAdornment>
+          }
+          size="small"
+          fullWidth
+          sx={(th) => ({
+            borderRadius: '12px',
+            height: 34,
+            minHeight: 34,
+            '& .MuiInputBase-input': { py: 0.75 },
+            fontSize: '0.9rem',
+            '&.Mui-focused': { boxShadow: `0 0 0 4px ${alpha(th.palette.success.main, 0.12)}` },
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'success.main' },
+          })}
+        />
+      </div>
 
       <Popover
         open={!!devicesAnchorEl && !devicesOpen}
@@ -230,22 +253,7 @@ const MainToolbar = ({
           </FormGroup>
         </div>
       </Popover>
-
-      <IconButton
-        edge="end"
-        onClick={() => navigate('/settings/device')}
-        disabled={deviceReadonly}
-        className={classes.iconButton}
-      >
-        <Tooltip
-          open={!deviceReadonly && Object.keys(devices).length === 0}
-          title={t('deviceRegisterFirst')}
-          arrow
-        >
-          <AddIcon />
-        </Tooltip>
-      </IconButton>
-    </Toolbar>
+    </Box>
   );
 };
 

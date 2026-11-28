@@ -1,5 +1,6 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { makeStyles } from 'tss-react/mui';
+import { alpha, useTheme } from '@mui/material/styles';
 import {
   IconButton,
   Tooltip,
@@ -40,8 +41,14 @@ dayjs.extend(relativeTime);
 
 const useStyles = makeStyles()((theme) => ({
   icon: {
-    width: '25px',
-    height: '25px',
+    width: '24px',
+    height: '24px',
+    filter:
+      theme.palette.mode === 'dark'
+        ? 'brightness(0) invert(1) opacity(0.75)'
+        : 'brightness(0) opacity(0.55)',
+  },
+  iconSelected: {
     filter: 'brightness(0) invert(1)',
   },
   batteryText: {
@@ -62,29 +69,19 @@ const useStyles = makeStyles()((theme) => ({
     color: theme.palette.neutral.main,
   },
   selected: {
-    backgroundColor: theme.palette.success.main + '12',
+    backgroundColor: `${alpha(theme.palette.success.main, 0.1)} !important`,
   },
   row: {
     display: 'flex',
     alignItems: 'center',
-    height: 'calc(100% - 6px)',
-    margin: theme.spacing(0.375, 1),
+    height: 'calc(100% - 4px)',
+    margin: theme.spacing(0.25, 1),
     padding: theme.spacing(0.5, 0.75),
     gap: theme.spacing(0.75),
-    borderRadius: 10,
-    border: `1px solid ${theme.palette.divider}`,
-    backgroundColor: theme.palette.background.paper,
-    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+    borderRadius: 12,
+    transition: theme.transitions.create('background-color', { duration: 120 }),
     '&:hover': {
       backgroundColor: theme.palette.action.hover,
-    },
-    [theme.breakpoints.up('md')]: {
-      height: '100%',
-      margin: 0,
-      borderRadius: 0,
-      border: 0,
-      borderBottom: `1px solid ${theme.palette.divider}`,
-      boxShadow: 'none',
     },
   },
   rowButton: {
@@ -96,17 +93,51 @@ const useStyles = makeStyles()((theme) => ({
     borderRadius: 'inherit',
     '&:hover': { backgroundColor: 'transparent' },
   },
+  avatarWrap: {
+    position: 'relative',
+    display: 'inline-flex',
+  },
   avatar: {
-    width: 38,
-    height: 38,
-    backgroundColor: theme.palette.action.disabledBackground,
-    [theme.breakpoints.up('md')]: {
-      width: 34,
-      height: 34,
-    },
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: theme.palette.action.hover,
+    border: `1px solid ${theme.palette.divider}`,
   },
   selectedAvatar: {
     backgroundColor: theme.palette.success.main,
+    borderColor: theme.palette.success.main,
+  },
+  statusDot: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 12,
+    height: 12,
+    borderRadius: '50%',
+    border: `2.5px solid ${theme.palette.background.paper}`,
+  },
+  statusLabel: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+  },
+  statusDotInline: {
+    width: 6,
+    height: 6,
+    borderRadius: '50%',
+    backgroundColor: 'currentColor',
+  },
+  dotSeparator: {
+    width: 3,
+    height: 3,
+    borderRadius: '50%',
+    flexShrink: 0,
+    backgroundColor: theme.palette.text.disabled,
   },
   primaryLine: {
     display: 'flex',
@@ -121,6 +152,7 @@ const useStyles = makeStyles()((theme) => ({
     whiteSpace: 'nowrap',
   },
   secondaryLine: {
+    overflow: 'hidden',
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(0.75),
@@ -128,7 +160,8 @@ const useStyles = makeStyles()((theme) => ({
     minWidth: 0,
   },
   secondaryValue: {
-    flex: '1 1 auto',
+    flex: '0 0 auto',
+    maxWidth: '100%',
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -142,36 +175,6 @@ const useStyles = makeStyles()((theme) => ({
     width: 20,
     height: 20,
   },
-  statusBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: theme.spacing(0.5),
-    flexShrink: 0,
-    marginLeft: 'auto',
-    maxWidth: '50%',
-    boxSizing: 'border-box',
-    padding: theme.spacing(0.125, 0.625),
-    border: '1px solid currentColor',
-    borderRadius: 999,
-    fontSize: '0.68rem',
-    fontWeight: 600,
-    lineHeight: 1.35,
-    whiteSpace: 'nowrap',
-    '&::before': {
-      content: '""',
-      width: 5,
-      height: 5,
-      flexShrink: 0,
-      borderRadius: '50%',
-      backgroundColor: 'currentColor',
-    },
-  },
-  statusText: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
   visibilitySwitch: {
     flexShrink: 0,
     marginLeft: theme.spacing(0.25),
@@ -180,6 +183,7 @@ const useStyles = makeStyles()((theme) => ({
 
 const DeviceRow = ({ devices, index, style }) => {
   const { classes } = useStyles();
+  const theme = useTheme();
   const dispatch = useDispatch();
   const t = useTranslation();
 
@@ -211,19 +215,20 @@ const DeviceRow = ({ devices, index, style }) => {
   const primaryValue = resolveFieldValue(devicePrimary);
   const secondaryValue = resolveFieldValue(deviceSecondary);
 
-  const status =
-    item.status === 'online' || !item.lastUpdate
-      ? formatStatus(item.status, t)
-      : dayjs(item.lastUpdate).fromNow();
+  const statusColor = getStatusColor(item.status);
+  const statusLabel = formatStatus(item.status, t);
+  const lastUpdate = item.lastUpdate ? dayjs(item.lastUpdate).fromNow() : null;
+  const selected = selectedDeviceId === item.id;
 
   const primaryText = () => (
     <span className={classes.primaryLine}>
       <span className={classes.primaryValue}>{primaryValue}</span>
       <span
-        className={`${classes.statusBadge} ${classes[getStatusColor(item.status)]}`}
-        title={status}
+        className={`${classes.statusLabel} ${classes[statusColor]}`}
+        title={lastUpdate || statusLabel}
       >
-        <span className={classes.statusText}>{status}</span>
+        <span className={classes.statusDotInline} />
+        {statusLabel}
       </span>
     </span>
   );
@@ -249,20 +254,31 @@ const DeviceRow = ({ devices, index, style }) => {
 
   return (
     <div style={style}>
-      <div className={`${classes.row} ${selectedDeviceId === item.id ? classes.selected : ''}`}>
+      <div className={`${classes.row} ${selected ? classes.selected : ''}`}>
         <ListItemButton
           key={item.id}
           onClick={() => dispatch(devicesActions.selectId(item.id))}
           disabled={!admin && item.disabled}
-          selected={selectedDeviceId === item.id}
+          selected={selected}
           className={classes.rowButton}
         >
-          <ListItemAvatar sx={{ minWidth: { xs: 44, md: 44 } }}>
-            <Avatar
-              className={`${classes.avatar} ${selectedDeviceId === item.id ? classes.selectedAvatar : ''}`}
-            >
-              <img className={classes.icon} src={mapIcons[mapIconKey(item.category)]} alt="" />
-            </Avatar>
+          <ListItemAvatar sx={{ minWidth: 52 }}>
+            <span className={classes.avatarWrap}>
+              <Avatar
+                variant="rounded"
+                className={`${classes.avatar} ${selected ? classes.selectedAvatar : ''}`}
+              >
+                <img
+                  className={`${classes.icon} ${selected ? classes.iconSelected : ''}`}
+                  src={mapIcons[mapIconKey(item.category)]}
+                  alt=""
+                />
+              </Avatar>
+              <span
+                className={classes.statusDot}
+                style={{ backgroundColor: theme.palette[statusColor]?.main }}
+              />
+            </span>
           </ListItemAvatar>
           <ListItemText
             primary={primaryText()}
@@ -333,7 +349,7 @@ const DeviceRow = ({ devices, index, style }) => {
           size="small"
           color="success"
           checked={visible}
-          inputProps={{ 'aria-label': `Mostrar ${item.name} en el mapa` }}
+          slotProps={{ input: { 'aria-label': `Mostrar ${item.name} en el mapa` } }}
           onClick={(event) => event.stopPropagation()}
           onChange={() => dispatch(deviceVisibilityActions.toggle(item.id))}
         />

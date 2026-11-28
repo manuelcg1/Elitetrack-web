@@ -108,27 +108,75 @@ const useStyles = makeStyles()((theme, { collapsed }) => ({
     alignItems: collapsed ? 'center' : 'stretch',
   },
   item: {
+    position: 'relative',
     width: collapsed ? 44 : '100%',
     minWidth: collapsed ? 44 : 0,
-    height: 38,
-    minHeight: 38,
-    borderRadius: 10,
+    height: 40,
+    minHeight: 40,
+    borderRadius: 11,
     padding: theme.spacing(0.75, collapsed ? 0 : 1.25),
     display: 'flex',
     alignItems: 'center',
     justifyContent: collapsed ? 'center' : 'space-between',
-    color: theme.palette.text.primary,
+    color: theme.palette.text.secondary,
+    fontWeight: 500,
     transition: theme.transitions.create(['background-color', 'color'], {
       duration: theme.transitions.duration.shortest,
     }),
     '&:hover': {
       backgroundColor: theme.palette.action.hover,
+      color: theme.palette.text.primary,
     },
   },
   itemSelected: {
     color: theme.palette.success.main,
-    backgroundColor: `${theme.palette.success.main}18`,
+    backgroundColor: `${theme.palette.success.main}1a`,
     fontWeight: 700,
+    '&:hover': {
+      color: theme.palette.success.main,
+      backgroundColor: `${theme.palette.success.main}24`,
+    },
+    // Barra de acento a la izquierda de la opción activa
+    '&::before': {
+      content: '""',
+      position: 'absolute',
+      left: collapsed ? -14 : -8,
+      top: 9,
+      bottom: 9,
+      width: 3,
+      borderRadius: '0 3px 3px 0',
+      backgroundColor: theme.palette.success.main,
+    },
+  },
+  section: {
+    display: collapsed ? 'none' : 'block',
+    padding: theme.spacing(1.75, 1.25, 0.5),
+    color: theme.palette.text.disabled,
+    fontSize: 10.5,
+    fontWeight: 700,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+  },
+  sectionGap: {
+    display: collapsed ? 'block' : 'none',
+    height: theme.spacing(1),
+  },
+  count: {
+    marginLeft: 'auto',
+    minWidth: 22,
+    padding: '0 7px',
+    borderRadius: 10,
+    fontSize: 11.5,
+    fontWeight: 700,
+    lineHeight: '20px',
+    textAlign: 'center',
+    color: theme.palette.text.secondary,
+    backgroundColor: theme.palette.action.hover,
+    display: collapsed ? 'none' : 'block',
+  },
+  countSelected: {
+    color: theme.palette.success.main,
+    backgroundColor: theme.palette.background.paper,
   },
   itemText: {
     minWidth: 0,
@@ -166,6 +214,8 @@ const MainNavigation = ({
   const showAlerts = useMenuAccess('alerts');
   const showMonitoring = useMenuAccess('monitoring');
   const showRoles = useMenuAccess('roles');
+  const deviceCount = useSelector((state) => Object.keys(state.devices.items).length);
+  const geofenceCount = useSelector((state) => Object.keys(state.geofences.items).length);
 
   const logout = async () => {
     await fetch('/api/session', { method: 'DELETE' });
@@ -182,13 +232,13 @@ const MainNavigation = ({
     onClose?.();
   };
 
-  const item = ({ label, icon, path, selectedPath, active, onClick }) => {
+  const item = ({ label, icon, path, selectedPath, active, onClick, count }) => {
+    const isSelected = active ?? selected(selectedPath || path);
     const button = (
       <ButtonBase
-        className={cx(
-          classes.item,
-          (active ?? selected(selectedPath || path)) && classes.itemSelected,
-        )}
+        key={label}
+        aria-current={isSelected ? 'page' : undefined}
+        className={cx(classes.item, isSelected && classes.itemSelected)}
         onClick={() => handleItemClick(onClick || (() => navigate(path)))}
       >
         <Stack
@@ -204,17 +254,29 @@ const MainNavigation = ({
             </Typography>
           </Box>
         </Stack>
+        {count > 0 && (
+          <span className={cx(classes.count, isSelected && classes.countSelected)}>{count}</span>
+        )}
       </ButtonBase>
     );
 
     return collapsed ? (
-      <Tooltip title={label} placement="right">
+      <Tooltip key={label} title={label} placement="right">
         {button}
       </Tooltip>
     ) : (
       button
     );
   };
+
+  const section = (title) => (
+    <Box key={title} role="presentation">
+      <Typography component="div" className={classes.section}>
+        {title}
+      </Typography>
+      <div className={classes.sectionGap} />
+    </Box>
+  );
 
   return (
     <Box className={classes.root}>
@@ -242,12 +304,14 @@ const MainNavigation = ({
       </Box>
       <Divider />
       <Stack className={classes.content} spacing={0.5}>
+        {(showVehicles || showGeofences || showMap) && section('Operación')}
         {showVehicles &&
           item({
-            label: 'Vehiculos',
+            label: 'Vehículos',
             icon: <DirectionsCarIcon fontSize="small" />,
             path: '/',
             active: vehiclesPanelOpen,
+            count: deviceCount,
             onClick: () => {
               onVehiclesClick();
               navigate('/');
@@ -259,6 +323,7 @@ const MainNavigation = ({
             icon: <PlaceIcon fontSize="small" />,
             path: '/',
             active: geofencesPanelOpen,
+            count: geofenceCount,
             onClick: () => {
               onGeofencesClick();
               navigate('/');
@@ -269,25 +334,19 @@ const MainNavigation = ({
             label: 'Mapa',
             icon: <MapIcon fontSize="small" />,
             path: '/',
-            active: location.pathname === '/' && !vehiclesPanelOpen,
+            active: location.pathname === '/' && !vehiclesPanelOpen && !geofencesPanelOpen,
             onClick: () => {
               onMapClick();
               navigate('/');
             },
           })}
+        {(showReports || showAlerts || showMonitoring) && section('Análisis')}
         {showReports &&
           item({
             label: 'Reportes',
             icon: <DescriptionIcon fontSize="small" />,
             path: '/reports/combined',
             selectedPath: '/reports',
-          })}
-        {showSettings &&
-          item({
-            label: 'Ajustes',
-            icon: <SettingsIcon fontSize="small" />,
-            path: '/settings/preferences',
-            selectedPath: '/settings',
           })}
         {showAlerts &&
           item({
@@ -300,6 +359,14 @@ const MainNavigation = ({
             label: 'Monitoreo',
             icon: <NotificationsActiveIcon fontSize="small" />,
             path: '/monitoring/health',
+          })}
+        {(showSettings || showRoles) && section('Administración')}
+        {showSettings &&
+          item({
+            label: 'Ajustes',
+            icon: <SettingsIcon fontSize="small" />,
+            path: '/settings/preferences',
+            selectedPath: '/settings',
           })}
         {showRoles &&
           item({
