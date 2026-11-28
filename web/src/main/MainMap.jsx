@@ -1,7 +1,9 @@
 import { useCallback, useEffect } from 'react';
-import { useTheme } from '@mui/material/styles';
+import { useTheme, alpha } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { Paper, Typography } from '@mui/material';
+import { Box, Button, Paper, Typography } from '@mui/material';
+
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import MapView, { map } from '../map/core/MapView';
 import MapSelectedDevice from '../map/main/MapSelectedDevice';
@@ -28,12 +30,15 @@ const MainMap = ({
   desktopPadding,
   notificationLocation,
   hasVisibleDevices,
+  mapStart = 0,
+  onShowAllDevices,
 }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
 
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
 
+  const hasDevices = useSelector((state) => Object.keys(state.devices.items).length > 0);
   const eventsAvailable = useSelector(
     (state) => !!state.events.items.length || !!state.bell.alerts.length,
   );
@@ -92,28 +97,63 @@ const MainMap = ({
       </MapView>
       {!hasVisibleDevices && (
         <Paper
-          elevation={2}
-          sx={{
-            pointerEvents: 'none',
+          elevation={0}
+          sx={(th) => ({
             position: 'fixed',
             zIndex: 4,
-            top: { xs: 72, md: 20 },
-            left: '50%',
+            top: { xs: 72, md: 16 },
+            // Centrado en la parte del mapa que no tapan el menú ni la tarjeta.
+            left: { xs: '50%', md: `calc((100% + ${mapStart}px) / 2)` },
             transform: 'translateX(-50%)',
             maxWidth: 'calc(100% - 32px)',
-            px: 2,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.5,
             py: 1,
-            borderRadius: 2,
-            textAlign: 'center',
-            opacity: 0.92,
-          }}
+            pl: 1.5,
+            pr: hasDevices ? 1 : 2,
+            borderRadius: '14px',
+            border: `1px solid ${th.palette.divider}`,
+            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.1)',
+            backgroundColor: alpha(th.palette.background.paper, 0.92),
+            backdropFilter: 'blur(12px)',
+            transition: 'left .2s',
+          })}
         >
-          <Typography variant="body2" fontWeight={600}>
-            No hay dispositivos visibles
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            Activa los switches para mostrarlos en el mapa.
-          </Typography>
+          <Box
+            sx={(th) => ({
+              width: 30,
+              height: 30,
+              flex: 'none',
+              borderRadius: '9px',
+              display: 'grid',
+              placeItems: 'center',
+              color: th.palette.success.main,
+              backgroundColor: alpha(th.palette.success.main, 0.12),
+            })}
+          >
+            <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={700} noWrap>
+              No hay vehículos visibles
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="div" noWrap>
+              Actívalos en la lista o muéstralos todos.
+            </Typography>
+          </Box>
+          {hasDevices && onShowAllDevices && (
+            <Button
+              size="small"
+              variant="contained"
+              color="success"
+              disableElevation
+              onClick={onShowAllDevices}
+              sx={{ borderRadius: '10px', fontWeight: 700, flex: 'none', textTransform: 'none' }}
+            >
+              Mostrar todos
+            </Button>
+          )}
         </Paper>
       )}
       <MapScale />
