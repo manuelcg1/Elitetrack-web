@@ -40,6 +40,8 @@ public class AlertNotificationService {
             .withZone(PERU_TIME_ZONE);
 
     public static final String CHANNEL_PLATFORM = "platform";
+    // La alerta queda en la campana del mapa (lista de eventos y alertas recientes).
+    public static final String CHANNEL_BELL = "bell";
     public static final String CHANNEL_TELEGRAM = "telegram";
     public static final String CHANNEL_PUSH = "push";
 

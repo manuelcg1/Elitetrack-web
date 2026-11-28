@@ -49,6 +49,7 @@ import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
 import DesktopWindowsOutlinedIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import LockIcon from '@mui/icons-material/Lock';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import TelegramIcon from '@mui/icons-material/Telegram';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -109,6 +110,12 @@ const operators = [
 
 const notificationChannels = [
   { key: 'platform', label: 'Plataforma', icon: DesktopWindowsOutlinedIcon },
+  {
+    key: 'bell',
+    label: 'Campana del mapa',
+    icon: NotificationsActiveOutlinedIcon,
+    color: '#F59E0B',
+  },
   { key: 'telegram', label: 'Telegram', icon: TelegramIcon, color: '#229ED9' },
   { key: 'push', label: 'Push', icon: PhoneIphoneIcon, color: '#7C3AED' },
 ];
@@ -180,7 +187,8 @@ const avatarColors = ['#0F766E', '#2563EB', '#9333EA', '#EA580C', '#DB2777', '#0
 const avatarColor = (id) => avatarColors[Math.abs(Number(id) || 0) % avatarColors.length];
 
 const channelHints = {
-  platform: 'Ventana en el mapa y registro en Alertas',
+  platform: 'Ventana emergente en el mapa y registro en Alertas',
+  bell: 'Queda en la lista de la campana del mapa (últimas 24 h)',
   telegram: 'Mensaje al chat vinculado del usuario',
   push: 'Notificación al celular con la app',
 };
@@ -1468,7 +1476,7 @@ const MonitoringAlertsPage = () => {
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
                 gap: 1.5,
               }}
             >

@@ -2,7 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { Paper, Typography } from '@mui/material';
-import { useDispatch, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import MapView, { map } from '../map/core/MapView';
 import MapSelectedDevice from '../map/main/MapSelectedDevice';
 import MapAccuracy from '../map/main/MapAccuracy';
@@ -19,6 +19,7 @@ import MapGeocoder from '../map/geocoder/MapGeocoder';
 import MapScale from '../map/MapScale';
 import MapNotification from '../map/notification/MapNotification';
 import useFeatures from '../common/util/useFeatures';
+import { severityColors } from '../common/components/AlertPopupStack';
 
 const MainMap = ({
   filteredPositions,
@@ -33,7 +34,23 @@ const MainMap = ({
 
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
 
-  const eventsAvailable = useSelector((state) => !!state.events.items.length);
+  const eventsAvailable = useSelector(
+    (state) => !!state.events.items.length || !!state.bell.alerts.length,
+  );
+  // Sin ver: eventos y alertas posteriores a la última vez que se abrió la campana.
+  const unseenEvents = useSelector(
+    (state) =>
+      state.events.items.filter((event) => (Date.parse(event.eventTime) || 0) > state.bell.seenAt)
+        .length,
+  );
+  const unseenAlerts = useSelector(
+    (state) =>
+      state.bell.alerts.filter((alert) => (Date.parse(alert.eventTime) || 0) > state.bell.seenAt),
+    shallowEqual,
+  );
+  const topSeverity = ['critical', 'high', 'medium', 'low'].find((severity) =>
+    unseenAlerts.some((alert) => alert.severity === severity),
+  );
 
   const features = useFeatures();
 
@@ -103,7 +120,12 @@ const MainMap = ({
       <MapCurrentLocation />
       <MapGeocoder />
       {!features.disableEvents && (
-        <MapNotification enabled={eventsAvailable} onClick={onEventsClick} />
+        <MapNotification
+          enabled={eventsAvailable}
+          count={unseenEvents + unseenAlerts.length}
+          color={topSeverity ? severityColors[topSeverity] : theme.palette.primary.main}
+          onClick={onEventsClick}
+        />
       )}
       {desktop && (
         <MapPadding

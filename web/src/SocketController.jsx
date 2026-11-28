@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, connect } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { alertEventsActions, devicesActions, sessionActions } from './store';
+import { alertEventsActions, bellActions, devicesActions, sessionActions } from './store';
 import { useCatchCallback, useEffectAsync } from './reactHelper';
 import alarm from './resources/alarm.mp3';
 import { eventsActions } from './store/events';
@@ -13,7 +13,7 @@ import {
 } from './common/components/NativeInterface';
 import fetchOrThrow from './common/util/fetchOrThrow';
 import AlertPopupStack from './common/components/AlertPopupStack';
-import { loadRecentEvents } from './common/util/recentEvents';
+import { loadRecentAlerts, loadRecentEvents, readBellSeen } from './common/util/recentEvents';
 
 const logoutCode = 4000;
 const reconnectDelayMs = 3000;
@@ -169,11 +169,18 @@ const SocketController = () => {
   const handleAlertEvents = useCallback(
     (events) => {
       dispatch(alertEventsActions.receive(events));
-      if (events.length) {
+      // Canal "Campana": la alerta queda en la lista de la campana del mapa.
+      const bellEvents = events.filter((event) => event.attributes?.bell);
+      if (bellEvents.length) {
+        dispatch(bellActions.addAlerts(bellEvents));
+      }
+      // Canal "Plataforma": ventana emergente (si falta la marca, se asume activo).
+      const popupEvents = events.filter((event) => event.attributes?.platform !== false);
+      if (popupEvents.length) {
         playPopupSound();
       }
       addPopups(
-        events.map((event) => ({
+        popupEvents.map((event) => ({
           key: `alert-${event.id}`,
           type: event.type,
           severity: event.severity || 'medium',
@@ -279,6 +286,11 @@ const SocketController = () => {
           devices: Object.fromEntries(deviceList.map((device) => [device.id, device])),
         })
           .then((recent) => recent.length && dispatch(eventsActions.merge(recent)))
+          .catch(() => {});
+        dispatch(bellActions.setSeen(readBellSeen(userId)));
+        // Alertas con canal "Campana" de las últimas horas (requiere acceso al módulo Alertas).
+        loadRecentAlerts({ userId })
+          .then((recent) => recent.length && dispatch(bellActions.addAlerts(recent)))
           .catch(() => {});
       }
       return () => {
