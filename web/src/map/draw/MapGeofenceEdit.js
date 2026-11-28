@@ -4,7 +4,7 @@ import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import { useEffect, useMemo } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '@mui/material/styles';
 import { map } from '../core/MapView';
 import { findFonts, geofenceToFeature, geometryToArea } from '../core/mapUtil';
@@ -29,6 +29,7 @@ const MapGeofenceEdit = ({
   const theme = useTheme();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const t = useTranslation();
 
   const draw = useMemo(
@@ -181,6 +182,11 @@ const MapGeofenceEdit = ({
 
         const item = await response.json();
         dispatch(geofencesActions.update([item]));
+        // Se quita el tipo de la página de origen: al guardar o cancelar se vuelve al listado
+        // sin modo dibujo, y para otra geocerca hay que elegir de nuevo el tipo.
+        const params = new URLSearchParams(location.search);
+        params.delete('type');
+        navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
         navigate(`/settings/geofence/${item.id}`);
       } catch (error) {
         dispatch(errorsActions.push(error.message));
@@ -189,7 +195,7 @@ const MapGeofenceEdit = ({
 
     map.on('draw.create', listener);
     return () => map.off('draw.create', listener);
-  }, [dispatch, navigate, t, draw, folderId]);
+  }, [dispatch, navigate, location, t, draw, folderId]);
 
   useEffect(() => {
     const listener = async (event) => {
