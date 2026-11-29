@@ -2,18 +2,27 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FormControl,
+  IconButton,
   InputLabel,
+  ListItemIcon,
+  ListItemText,
+  Menu,
   Select,
   MenuItem,
   Button,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import { useSelector } from 'react-redux';
 import dayjs from 'dayjs';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import useReportStyles from '../common/useReportStyles';
-import SplitButton from '../../common/components/SplitButton';
 import SelectField from '../../common/components/SelectField';
 import { useRestriction } from '../../common/util/permissions';
 import { deviceEquality } from '../../common/util/deviceEquality';
@@ -67,6 +76,7 @@ const ReportFilter = ({
   );
   const [customTo, setCustomTo] = useState(() => dayjs().locale('en').format('YYYY-MM-DDTHH:mm'));
   const [selectedOption, setSelectedOption] = useState('json');
+  const [menuAnchor, setMenuAnchor] = useState(null);
 
   const [description, setDescription] = useState();
   const [calendarId, setCalendarId] = useState();
@@ -84,16 +94,18 @@ const ReportFilter = ({
   const disabled = evaluateDisabled();
   const loaded = from && to && !loading;
 
+  // Acciones del menú «⋮»: el botón principal muestra el reporte (o programa el envío).
   const evaluateOptions = () => {
-    const result = {
-      json: t('reportShow'),
-    };
-    if (onExport && loaded) {
-      result.export = t('reportExport');
-      result.print = t('reportPrint');
+    const result = [];
+    if (selectedOption !== 'json') {
+      result.push(['json', t('reportShow'), SearchIcon]);
     }
-    if (onSchedule && !readonly) {
-      result.schedule = t('reportSchedule');
+    if (onExport && loaded) {
+      result.push(['export', t('reportExport'), FileDownloadOutlinedIcon]);
+      result.push(['print', t('reportPrint'), PrintOutlinedIcon]);
+    }
+    if (onSchedule && !readonly && selectedOption !== 'schedule') {
+      result.push(['schedule', t('reportSchedule'), ScheduleIcon]);
     }
     return result;
   };
@@ -297,30 +309,59 @@ const ReportFilter = ({
       )}
       {children}
       <div className={classes.filterAction}>
-        {Object.keys(options).length === 1 ? (
-          <Button
-            fullWidth
-            variant="outlined"
-            color="secondary"
-            disabled={disabled}
-            onClick={onClick}
-          >
-            <Typography variant="button" noWrap>
-              {t(loading ? 'sharedLoading' : 'reportShow')}
-            </Typography>
-          </Button>
-        ) : (
-          <SplitButton
-            fullWidth
-            variant="outlined"
-            color="secondary"
-            disabled={disabled}
-            onClick={onClick}
-            selected={selectedOption}
-            setSelected={onSelected}
-            options={options}
-          />
+        <Button
+          fullWidth
+          variant="contained"
+          disableElevation
+          disabled={disabled}
+          startIcon={selectedOption === 'schedule' ? <ScheduleIcon /> : <SearchIcon />}
+          onClick={() => onClick(selectedOption)}
+        >
+          <Typography variant="button" noWrap>
+            {t(
+              loading
+                ? 'sharedLoading'
+                : selectedOption === 'schedule'
+                  ? 'reportSchedule'
+                  : 'reportShow',
+            )}
+          </Typography>
+        </Button>
+        {options.length > 0 && (
+          <Tooltip title={t('sharedMore') || '…'}>
+            <IconButton
+              className={classes.filterMore}
+              aria-label={t('sharedMore') || '…'}
+              aria-haspopup="menu"
+              aria-expanded={Boolean(menuAnchor)}
+              onClick={(event) => setMenuAnchor(event.currentTarget)}
+            >
+              <MoreVertIcon />
+            </IconButton>
+          </Tooltip>
         )}
+        <Menu
+          open={Boolean(menuAnchor)}
+          anchorEl={menuAnchor}
+          onClose={() => setMenuAnchor(null)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        >
+          {options.map(([key, label, Icon]) => (
+            <MenuItem
+              key={key}
+              onClick={() => {
+                setMenuAnchor(null);
+                onSelected(key);
+              }}
+            >
+              <ListItemIcon>
+                <Icon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>{label}</ListItemText>
+            </MenuItem>
+          ))}
+        </Menu>
       </div>
     </div>
   );

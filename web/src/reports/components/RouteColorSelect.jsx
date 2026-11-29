@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import {
   Box,
+  Button,
   ButtonBase,
   Drawer,
   FormControl,
@@ -20,6 +21,7 @@ import { useTranslation } from '../../common/components/LocalizationProvider';
 import { interpolateTurbo } from '../../common/util/colors';
 import useReportStyles from '../common/useReportStyles';
 import fallback from '../../resources/l10n/en.json';
+import { reportActionButtonSx } from './ColumnSelect';
 
 const palette = [
   ['colorGreen', '#00C853'],
@@ -124,7 +126,8 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
-const RouteColorSelect = ({ value, onChange, deviceColor }) => {
+// compact: botón pequeño para la cabecera de ReportTableCard en lugar del campo del filtro.
+const RouteColorSelect = ({ value, onChange, deviceColor, compact }) => {
   const { classes, cx } = useStyles();
   const { classes: reportClasses } = useReportStyles();
   const theme = useTheme();
@@ -236,6 +239,51 @@ const RouteColorSelect = ({ value, onChange, deviceColor }) => {
     </div>
   );
 
+  const popup = phone ? (
+    <Drawer anchor="bottom" open={open} onClose={onClose}>
+      {panel}
+    </Drawer>
+  ) : (
+    <Popover
+      open={open}
+      onClose={onClose}
+      anchorEl={() => anchorRef.current}
+      anchorOrigin={{ vertical: 'bottom', horizontal: compact ? 'right' : 'left' }}
+      transformOrigin={compact ? { vertical: 'top', horizontal: 'right' } : undefined}
+    >
+      {panel}
+    </Popover>
+  );
+
+  if (compact) {
+    const label = value ? (selected && t(selected[0])) || value : t('reportLineColorAutomatic');
+    return (
+      <>
+        <Button
+          ref={anchorRef}
+          variant="outlined"
+          size="small"
+          color="inherit"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={`${t('reportLineColor')}: ${label}`}
+          title={t('reportLineColor')}
+          onClick={onOpen}
+          sx={reportActionButtonSx}
+          startIcon={
+            <span
+              className={classes.swatch}
+              style={{ width: 16, height: 16, background: value || automaticBackground }}
+            />
+          }
+        >
+          <span className="report-action-label">{label}</span>
+        </Button>
+        {popup}
+      </>
+    );
+  }
+
   return (
     <div className={reportClasses.filterColor} ref={anchorRef}>
       <FormControl fullWidth size="small">
@@ -262,20 +310,7 @@ const RouteColorSelect = ({ value, onChange, deviceColor }) => {
           <MenuItem value={value || 'automatic'} />
         </Select>
       </FormControl>
-      {phone ? (
-        <Drawer anchor="bottom" open={open} onClose={onClose}>
-          {panel}
-        </Drawer>
-      ) : (
-        <Popover
-          open={open}
-          onClose={onClose}
-          anchorEl={() => anchorRef.current}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        >
-          {panel}
-        </Popover>
-      )}
+      {popup}
     </div>
   );
 };

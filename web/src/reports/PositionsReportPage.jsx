@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Button,
   IconButton,
   Table,
   TableBody,
@@ -12,6 +13,12 @@ import {
 } from '@mui/material';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
 import LocationSearchingIcon from '@mui/icons-material/LocationSearching';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import RouteIcon from '@mui/icons-material/Route';
+import SpeedIcon from '@mui/icons-material/Speed';
+import ScheduleIcon from '@mui/icons-material/Schedule';
+import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import ReportFilter, { updateReportParams } from './components/ReportFilter';
 import { useTranslation } from '../common/components/LocalizationProvider';
 import PageLayout from '../common/components/PageLayout';
@@ -21,7 +28,13 @@ import GeofenceVisitCell from './components/GeofenceVisitCell';
 import useGeofenceNames from './common/useGeofenceNames';
 import useReadableGeofences from './common/useReadableGeofences';
 import GeofenceVisibilityPanel from './components/GeofenceVisibilityPanel';
-import ColumnSelect from './components/ColumnSelect';
+import ColumnSelect, { reportActionButtonSx } from './components/ColumnSelect';
+import ReportTableCard from './components/ReportTableCard';
+import ReportEmpty from './components/ReportEmpty';
+import MapSummaryControl from '../map/MapSummaryControl';
+import MapReportSummary from '../map/MapReportSummary';
+import getSpeedColor from '../common/util/colors';
+import fallback from '../resources/l10n/en.json';
 import RouteColorSelect, { isRouteColor } from './components/RouteColorSelect';
 import usePositionAttributes from '../common/attributes/usePositionAttributes';
 import { useCatch } from '../reactHelper';
@@ -44,7 +57,13 @@ import ReportMapSplit from './components/ReportMapSplit';
 import usePersistedState from '../common/util/usePersistedState';
 import exportExcel from '../common/util/exportExcel';
 import { useAttributePreference, usePreference } from '../common/util/preferences';
-import { speedToKnots } from '../common/util/converter';
+import {
+  distanceFromMeters,
+  distanceUnitString,
+  speedFromKnots,
+  speedToKnots,
+  speedUnitString,
+} from '../common/util/converter';
 import {
   formatAlarm,
   formatAltitude,
@@ -64,12 +83,34 @@ import {
   formatAddress,
 } from '../common/util/formatter';
 
+const timeKeys = new Set(['fixTime', 'deviceTime', 'serverTime']);
+
+// Formateadores creados una sola vez (mismo resultado que formatTime 'time' y 'date'):
+// crear uno por fila con toLocale* haría más lenta una tabla de miles de filas.
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+// Color de la velocidad igual que el de la línea del recorrido (escala del mínimo al máximo).
+const speedColor = (speed, range) =>
+  getSpeedColor(speed, range.min, range.max > range.min ? range.max : range.min + 1);
+
 // La tabla puede tener miles de filas; memo evita redibujarla al cambiar el color de la ruta.
+// Las celdas usan elementos simples (sin componentes MUI extra) para no hacerla más lenta.
 const PositionsTable = memo((props) => {
-  const { items, columns, loading, selectedItem, onSelect, onClear, geofenceNames } = props;
+  const { items, columns, loading, selectedItem, onSelect, onClear, geofenceNames, speedRange } =
+    props;
   const { classes } = useReportStyles();
   const t = useTranslation();
   const positionAttributes = usePositionAttributes(t);
+  const speedUnit = useAttributePreference('speedUnit');
 
   const selectedRef = useRef();
 
@@ -134,7 +175,22 @@ const PositionsTable = memo((props) => {
               </TableCell>
               {columns.map((key) => (
                 <TableCell key={key}>
-                  {key === 'geofenceIds' ? (
+                  {timeKeys.has(key) && item[key] ? (
+                    <>
+                      {timeFormat.format(new Date(item[key]))}
+                      <small className={classes.timeDate}>
+                        {dateFormat.format(new Date(item[key]))}
+                      </small>
+                    </>
+                  ) : key === 'speed' ? (
+                    <>
+                      <i
+                        className={classes.speedDot}
+                        style={{ background: speedColor(item.speed, speedRange) }}
+                      />
+                      {formatSpeed(item.speed, speedUnit, t)}
+                    </>
+                  ) : key === 'geofenceIds' ? (
                     <GeofenceVisitCell
                       current={item.geofenceIds}
                       previous={
@@ -180,6 +236,7 @@ const PositionsReportPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const positionAttributes = usePositionAttributes(t);
+  const tt = (key) => t(key) || fallback[key] || key;
 
   const [available, setAvailable] = useState([]);
   const [columns, setColumns] = useState(['fixTime', 'latitude', 'longitude', 'speed', 'address']);
@@ -189,6 +246,8 @@ const PositionsReportPage = () => {
   const deviceColor = useSelector(
     (state) => state.devices.items[deviceId]?.attributes?.['web.reportColor'],
   );
+  const deviceName = useSelector((state) => state.devices.items[deviceId]?.name);
+  const [summaryOpen, setSummaryOpen] = usePersistedState('reportPositionsSummary', true);
   const [items, setItems] = useState([]);
   // Parámetros de la última consulta y si traía las geocercas calculadas en el servidor.
   const [loaded, setLoaded] = useState(null);
@@ -224,6 +283,38 @@ const PositionsReportPage = () => {
         items.filter((position) => position.deviceId === id),
       ]),
     [items],
+  );
+
+  // Resumen del recorrido en una sola pasada (no agrega espera perceptible).
+  const summary = useMemo(() => {
+    if (!items.length) return null;
+    let minSpeed = Infinity;
+    let maxSpeed = -Infinity;
+    let first = Infinity;
+    let last = -Infinity;
+    items.forEach((position) => {
+      if (position.speed < minSpeed) minSpeed = position.speed;
+      if (position.speed > maxSpeed) maxSpeed = position.speed;
+      const time = Date.parse(position.fixTime);
+      if (time < first) first = time;
+      if (time > last) last = time;
+    });
+    let distance = 0;
+    routes.forEach(([, positions]) => {
+      const start = positions[0].attributes?.totalDistance;
+      const end = positions[positions.length - 1].attributes?.totalDistance;
+      if (Number.isFinite(start) && Number.isFinite(end)) {
+        distance += Math.max(0, end - start);
+      } else {
+        distance += positions.reduce((sum, it) => sum + (it.attributes?.distance || 0), 0);
+      }
+    });
+    return { minSpeed, maxSpeed, first, last, distance };
+  }, [items, routes]);
+
+  const speedRange = useMemo(
+    () => ({ min: summary?.minSpeed || 0, max: summary?.maxSpeed || 0 }),
+    [summary],
   );
 
   const routeGeofenceIds = useMemo(
@@ -436,9 +527,41 @@ const PositionsReportPage = () => {
     navigate('/reports/scheduled');
   });
 
+  const summaryItems = summary
+    ? [
+        { key: 'count', icon: PlaceOutlinedIcon, label: t('reportPositions'), value: items.length },
+        {
+          key: 'distance',
+          icon: RouteIcon,
+          label: t('sharedDistance'),
+          value: distanceFromMeters(summary.distance, distanceUnit).toFixed(1),
+          unit: distanceUnitString(distanceUnit, t),
+        },
+        {
+          key: 'speed',
+          icon: SpeedIcon,
+          label: t('reportMaximumSpeed'),
+          value: Math.round(speedFromKnots(summary.maxSpeed, speedUnit)),
+          unit: speedUnitString(speedUnit, t),
+          tone: 'warning',
+        },
+        {
+          key: 'duration',
+          icon: ScheduleIcon,
+          label: t('reportDuration'),
+          value: formatNumericHours(summary.last - summary.first, t),
+        },
+      ]
+    : [];
+
   const mapPanel = items.length ? (
     <div className={classes.containerMap}>
       <MapView>
+        <MapSummaryControl
+          open={summaryOpen}
+          label={tt('reportRouteSummary')}
+          onClick={() => setSummaryOpen(!summaryOpen)}
+        />
         <MapGeofence items={visibleGeofences} labels={geofenceLabels} />
         <MapGeofenceControl
           count={visibleGeofenceIds.size}
@@ -464,6 +587,20 @@ const PositionsReportPage = () => {
         )}
       </MapView>
       <MapScale />
+      {summaryOpen && summary && (
+        <MapReportSummary
+          title={tt('reportRouteSummary')}
+          subtitle={[
+            deviceName,
+            `${formatTime(summary.first, 'minutes')} – ${formatTime(summary.last, 'time')}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          items={summaryItems}
+          closeLabel={t('sharedHide')}
+          onClose={() => setSummaryOpen(false)}
+        />
+      )}
       <GeofenceVisibilityPanel
         open={Boolean(geofenceAnchor)}
         anchorEl={geofenceAnchor}
@@ -484,8 +621,35 @@ const PositionsReportPage = () => {
     </div>
   ) : null;
 
+  const shown = Math.min(items.length, 4000);
+  let tableContent;
+  if (loading || items.length) {
+    tableContent = (
+      <PositionsTable
+        items={items}
+        columns={columns}
+        loading={loading}
+        selectedItem={selectedItem}
+        onSelect={selectItem}
+        onClear={clearItem}
+        geofenceNames={geofenceNames}
+        speedRange={speedRange}
+      />
+    );
+  } else if (loaded) {
+    tableContent = (
+      <ReportEmpty
+        icon={TravelExploreIcon}
+        title={tt('reportNoResults')}
+        hint={tt('reportNoResultsHint')}
+      />
+    );
+  } else {
+    tableContent = <ReportEmpty title={tt('reportEmptyTitle')} hint={tt('reportEmptyHint')} />;
+  }
+
   const tablePanel = (
-    <div className={classes.containerMain}>
+    <div className={classes.containerMainCard}>
       <div className={classes.header}>
         <ReportFilter
           onShow={onShow}
@@ -507,25 +671,53 @@ const PositionsReportPage = () => {
               fullWidth
             />
           </div>
-          <ColumnSelect
-            columns={columns}
-            setColumns={setColumns}
-            columnsArray={available}
-            rawValues
-            disabled={!items.length}
-          />
-          <RouteColorSelect value={lineColor} onChange={setLineColor} deviceColor={deviceColor} />
         </ReportFilter>
       </div>
-      <PositionsTable
-        items={items}
-        columns={columns}
-        loading={loading}
-        selectedItem={selectedItem}
-        onSelect={selectItem}
-        onClear={clearItem}
-        geofenceNames={geofenceNames}
-      />
+      <ReportTableCard
+        title={t('reportPositions')}
+        count={!loading && items.length ? items.length : null}
+        actions={
+          <>
+            <ColumnSelect
+              variant="button"
+              columns={columns}
+              setColumns={setColumns}
+              columnsArray={available}
+              rawValues
+              disabled={!items.length}
+            />
+            {items.length > 0 && (
+              <RouteColorSelect
+                compact
+                value={lineColor}
+                onChange={setLineColor}
+                deviceColor={deviceColor}
+              />
+            )}
+            <Button
+              variant="outlined"
+              size="small"
+              color="inherit"
+              disabled={!items.length || loading}
+              startIcon={<FileDownloadOutlinedIcon />}
+              onClick={onExport}
+              sx={reportActionButtonSx}
+            >
+              <span className="report-action-label">Excel</span>
+            </Button>
+          </>
+        }
+        footer={
+          !loading && items.length ? (
+            <>
+              <span>{`${tt('reportShowing')} ${shown} ${tt('reportOf')} ${items.length}`}</span>
+              <span>{tt('reportRowHint')}</span>
+            </>
+          ) : null
+        }
+      >
+        {tableContent}
+      </ReportTableCard>
     </div>
   );
 

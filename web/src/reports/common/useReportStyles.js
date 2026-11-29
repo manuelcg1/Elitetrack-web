@@ -10,11 +10,36 @@ export default makeStyles()((theme) => ({
   },
   compactTable: compactTableRules(theme),
   containerMap: {
+    position: 'relative',
     flexBasis: '40%',
     flexShrink: 0,
   },
   containerMain: {
     overflow: 'auto',
+  },
+  // Filtro arriba y ReportTableCard ocupando el resto, con su propio desplazamiento.
+  containerMainCard: {
+    height: '100%',
+    overflow: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    '@media print': {
+      height: 'auto',
+      overflow: 'visible',
+    },
+  },
+  timeDate: {
+    marginLeft: 6,
+    fontSize: '0.6875rem',
+    color: theme.palette.text.secondary,
+  },
+  speedDot: {
+    display: 'inline-block',
+    width: 8,
+    height: 8,
+    marginRight: 6,
+    borderRadius: '50%',
+    verticalAlign: 'middle',
   },
   header: {
     position: 'sticky',
@@ -43,7 +68,8 @@ export default makeStyles()((theme) => ({
       gap: theme.spacing(1.5),
       padding: theme.spacing(2),
     },
-    [theme.breakpoints.down('sm')]: {
+    // En pantallas medianas los campos pasan a otra línea en vez de apretarse.
+    [theme.breakpoints.down('md')]: {
       flexWrap: 'wrap',
     },
     '@media print': {
@@ -71,7 +97,7 @@ export default makeStyles()((theme) => ({
       gap: theme.spacing(2),
       padding: theme.spacing(1, 0, 0),
     },
-    [theme.breakpoints.down('sm')]: {
+    [theme.breakpoints.down('md')]: {
       flexWrap: 'nowrap',
     },
   },
@@ -192,8 +218,18 @@ export default makeStyles()((theme) => ({
     flexGrow: 1,
   },
   filterAction: {
-    flex: '1.5 1 220px',
-    minWidth: 0,
+    // El botón no se encoge: si falta espacio, se ajustan los campos.
+    flex: '0 0 auto',
+    marginLeft: 'auto',
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    '& .MuiButton-contained': {
+      minWidth: 136,
+      minHeight: 48,
+      borderRadius: 12,
+      fontWeight: 700,
+    },
     '& .MuiButton-root.MuiButton-outlined': {
       color:
         theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.dark,
@@ -215,13 +251,17 @@ export default makeStyles()((theme) => ({
         borderColor: alpha(theme.palette.text.disabled, 0.4),
       },
     },
-    [theme.breakpoints.down('lg')]: {
-      flex: '1 1 170px',
-    },
     [theme.breakpoints.down('sm')]: {
       flex: '1 1 100%',
       marginLeft: 0,
     },
+  },
+  filterMore: {
+    flex: 'none',
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    border: `1px solid ${theme.palette.divider}`,
   },
   chart: {
     flexGrow: 1,
