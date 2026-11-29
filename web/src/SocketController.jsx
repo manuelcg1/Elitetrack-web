@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDispatch, useSelector, connect } from 'react-redux';
+import { useDispatch, useSelector, useStore, connect } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { alertEventsActions, bellActions, devicesActions, sessionActions } from './store';
+import {
+  alertEventsActions,
+  bellActions,
+  devicesActions,
+  errorsActions,
+  sessionActions,
+} from './store';
+import { bellAlertKey } from './store/bell';
+import { useMenuAccess, useRestriction } from './common/util/permissions';
 import { useCatchCallback, useEffectAsync } from './reactHelper';
 import alarm from './resources/alarm.mp3';
 import { eventsActions } from './store/events';
@@ -61,6 +69,9 @@ const SocketController = () => {
   const includeLogs = useSelector((state) => state.session.includeLogs);
   const devices = useSelector((state) => state.devices.items);
   const positions = useSelector((state) => state.session.positions);
+  const store = useStore();
+  const alertsAccess = useMenuAccess('alerts');
+  const readonly = useRestriction('readonly');
 
   const socketRef = useRef();
   const connectSocketRef = useRef();
@@ -156,6 +167,7 @@ const SocketController = () => {
             deviceId: event.deviceId,
             deviceName: devices[event.deviceId]?.name,
             time: event.eventTime ? new Date(event.eventTime).toLocaleString() : null,
+            eventTime: event.eventTime,
             address: event.attributes?.address || position?.address,
             latitude: position?.latitude,
             longitude: position?.longitude,
@@ -182,6 +194,7 @@ const SocketController = () => {
       addPopups(
         popupEvents.map((event) => ({
           key: `alert-${event.id}`,
+          alertEvent: event,
           type: event.type,
           severity: event.severity || 'medium',
           title: titleFor(event.type, event.alertName),
@@ -193,6 +206,7 @@ const SocketController = () => {
             ? `${event.type === 'speed' ? 'Velocidad' : 'Valor'}: ${event.value.toFixed?.(1) || event.value} ${event.unit || ''}`
             : null,
           time: event.eventTime ? new Date(event.eventTime).toLocaleString() : null,
+          eventTime: event.eventTime,
           address: event.address,
           latitude: event.latitude,
           longitude: event.longitude,
@@ -357,6 +371,15 @@ const SocketController = () => {
 
   const handlePopupLocation = useCallback(
     (notification) => {
+      // Alertas del módulo Alertas: misma página que «Ver en mapa» de la campana, con el lugar
+      // exacto donde ocurrió la alerta.
+      if (notification.alertEvent?.id) {
+        navigate(`/alert-event/${notification.alertEvent.id}`, {
+          state: { alert: notification.alertEvent },
+        });
+        handlePopupClose(notification.key);
+        return;
+      }
       const hasLocation =
         notification.latitude != null &&
         notification.longitude != null &&
@@ -374,7 +397,30 @@ const SocketController = () => {
         },
       });
     },
-    [dispatch, navigate],
+    [dispatch, handlePopupClose, navigate],
+  );
+
+  // «Atender» desde la ventana: igual que en la campana, marca como atendidas todas las
+  // repeticiones agrupadas de esa alerta en ese vehículo.
+  const handlePopupAcknowledge = useCallback(
+    async (notification) => {
+      const event = notification.alertEvent;
+      const key = bellAlertKey(event);
+      const entry = store.getState().bell.alerts.find((item) => item.key === key);
+      const ids = entry?.ids?.includes(event.id) ? entry.ids : [event.id];
+      try {
+        await Promise.all(
+          ids.map((id) => fetchOrThrow(`/api/alert-events/${id}/acknowledge`, { method: 'PUT' })),
+        );
+        if (entry) {
+          dispatch(bellActions.setAlertStatus({ key, status: 'acknowledged' }));
+        }
+        handlePopupClose(notification.key);
+      } catch (error) {
+        dispatch(errorsActions.push(error.message));
+      }
+    },
+    [dispatch, handlePopupClose, store],
   );
 
   return (
@@ -384,6 +430,7 @@ const SocketController = () => {
       duration={Math.max(1, Number(popupDuration)) * 1000}
       onClose={handlePopupClose}
       onLocation={handlePopupLocation}
+      onAcknowledge={alertsAccess && !readonly ? handlePopupAcknowledge : null}
     />
   );
 };
