@@ -21,7 +21,7 @@ import NotificationsIcon from '@mui/icons-material/Notifications';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import { formatNotificationTitle, formatTime } from '../common/util/formatter';
 import { useTranslation } from '../common/components/LocalizationProvider';
-import { bellActions, devicesActions, errorsActions, eventsActions } from '../store';
+import { bellActions, errorsActions, eventsActions } from '../store';
 import {
   dismissAllRecentEvents,
   dismissRecentAlert,
@@ -237,15 +237,10 @@ const EventsDrawer = ({ open, onClose }) => {
       },
     });
 
+  // Igual que los eventos: abre una página con el lugar exacto de la última repetición.
   const showOnMap = (alert) => {
-    const hasLocation = Number.isFinite(alert.latitude) && Number.isFinite(alert.longitude);
-    dispatch(devicesActions.selectId(alert.deviceId));
-    navigate('/', {
-      state: {
-        notificationDeviceId: alert.deviceId,
-        notificationLocation: hasLocation ? [alert.longitude, alert.latitude] : null,
-      },
-    });
+    if (!alert.id) return;
+    navigate(`/alert-event/${alert.id}`, { state: { alert } });
     onClose();
   };
 
