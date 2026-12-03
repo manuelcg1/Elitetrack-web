@@ -370,7 +370,7 @@ const MainNavigation = ({
           })}
         {showRoles &&
           item({
-            label: 'Roles',
+            label: 'Roles y permisos',
             icon: <AdminPanelSettingsIcon fontSize="small" />,
             path: '/roles/rol',
             selectedPath: '/roles',

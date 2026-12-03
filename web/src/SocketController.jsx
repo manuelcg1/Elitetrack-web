@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDispatch, useSelector, useStore, connect } from 'react-redux';
+import { useDispatch, useSelector, connect } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import {
-  alertEventsActions,
-  bellActions,
-  devicesActions,
-  errorsActions,
-  sessionActions,
-} from './store';
-import { bellAlertKey } from './store/bell';
+import { alertEventsActions, bellActions, devicesActions, sessionActions } from './store';
 import { useMenuAccess, useRestriction } from './common/util/permissions';
 import { useCatchCallback, useEffectAsync } from './reactHelper';
 import alarm from './resources/alarm.mp3';
@@ -69,7 +62,6 @@ const SocketController = () => {
   const includeLogs = useSelector((state) => state.session.includeLogs);
   const devices = useSelector((state) => state.devices.items);
   const positions = useSelector((state) => state.session.positions);
-  const store = useStore();
   const alertsAccess = useMenuAccess('alerts');
   const readonly = useRestriction('readonly');
 
@@ -402,25 +394,13 @@ const SocketController = () => {
 
   // «Atender» desde la ventana: igual que en la campana, marca como atendidas todas las
   // repeticiones agrupadas de esa alerta en ese vehículo.
+  // «Atender» abre la alerta en Monitoreo › Alertas, donde se registra el comentario y el usuario.
   const handlePopupAcknowledge = useCallback(
-    async (notification) => {
-      const event = notification.alertEvent;
-      const key = bellAlertKey(event);
-      const entry = store.getState().bell.alerts.find((item) => item.key === key);
-      const ids = entry?.ids?.includes(event.id) ? entry.ids : [event.id];
-      try {
-        await Promise.all(
-          ids.map((id) => fetchOrThrow(`/api/alert-events/${id}/acknowledge`, { method: 'PUT' })),
-        );
-        if (entry) {
-          dispatch(bellActions.setAlertStatus({ key, status: 'acknowledged' }));
-        }
-        handlePopupClose(notification.key);
-      } catch (error) {
-        dispatch(errorsActions.push(error.message));
-      }
+    (notification) => {
+      handlePopupClose(notification.key);
+      navigate(`/monitoring/alerts?attend=${notification.alertEvent.id}`);
     },
-    [dispatch, handlePopupClose, store],
+    [handlePopupClose, navigate],
   );
 
   return (

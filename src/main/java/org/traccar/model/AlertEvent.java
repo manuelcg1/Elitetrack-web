@@ -24,6 +24,10 @@ public class AlertEvent extends ExtendedModel {
     private long acknowledgedBy;
     private Date resolvedAt;
     private Date dismissedAt;
+    private long attendedBy;
+    private String attendedByName;
+    private Date attendedAt;
+    private String attendComment;
     private String message;
     private double value;
     private double threshold;
@@ -123,6 +127,38 @@ public class AlertEvent extends ExtendedModel {
 
     public void setDismissedAt(Date dismissedAt) {
         this.dismissedAt = dismissedAt;
+    }
+
+    public long getAttendedBy() {
+        return attendedBy;
+    }
+
+    public void setAttendedBy(long attendedBy) {
+        this.attendedBy = attendedBy;
+    }
+
+    public String getAttendedByName() {
+        return attendedByName;
+    }
+
+    public void setAttendedByName(String attendedByName) {
+        this.attendedByName = attendedByName;
+    }
+
+    public Date getAttendedAt() {
+        return attendedAt;
+    }
+
+    public void setAttendedAt(Date attendedAt) {
+        this.attendedAt = attendedAt;
+    }
+
+    public String getAttendComment() {
+        return attendComment;
+    }
+
+    public void setAttendComment(String attendComment) {
+        this.attendComment = attendComment;
     }
 
     public String getMessage() {

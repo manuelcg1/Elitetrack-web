@@ -10,7 +10,7 @@ const RolesMenu = () => {
   return (
     <List>
       <MenuItem
-        title="Rol"
+        title="Roles y permisos"
         link="/roles/rol"
         icon={<AdminPanelSettingsIcon />}
         selected={location.pathname === '/roles/rol'}

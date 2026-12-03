@@ -1,5 +1,7 @@
 package org.traccar.api.resource;
 
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -15,6 +17,7 @@ import org.traccar.alert.AlertSecurity;
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.MenuKeys;
 import org.traccar.model.AlertEvent;
+import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -133,7 +136,81 @@ public class AlertEventResource extends BaseResource {
         return Response.noContent().build();
     }
 
-    private void updateStatus(long id, String status) throws StorageException {
+    public static final int COMMENT_MIN_LENGTH = 3;
+    public static final int COMMENT_MAX_LENGTH = 500;
+
+    public static class AttendRequest {
+
+        private String comment;
+        private boolean dismiss;
+
+        public String getComment() {
+            return comment;
+        }
+
+        public void setComment(String comment) {
+            this.comment = comment;
+        }
+
+        public boolean getDismiss() {
+            return dismiss;
+        }
+
+        public void setDismiss(boolean dismiss) {
+            this.dismiss = dismiss;
+        }
+    }
+
+    // Atiende la alerta con un comentario: la cierra (resuelta o descartada) y guarda el usuario
+    // logueado, su nombre y la fecha y hora del servidor.
+    @Path("{id}/attend")
+    @PUT
+    public AlertEvent attend(@PathParam("id") long id, AttendRequest request) throws StorageException {
+        String comment = request != null && request.getComment() != null ? request.getComment().trim() : "";
+        if (comment.length() < COMMENT_MIN_LENGTH || comment.length() > COMMENT_MAX_LENGTH) {
+            throw new BadRequestException("El comentario debe tener entre "
+                    + COMMENT_MIN_LENGTH + " y " + COMMENT_MAX_LENGTH + " caracteres");
+        }
+        AlertEvent event = loadForUpdate(id);
+        if (!AlertEvent.STATUS_OPEN.equals(event.getStatus())
+                && !AlertEvent.STATUS_ACKNOWLEDGED.equals(event.getStatus())) {
+            throw new ClientErrorException("La alerta ya fue atendida", Response.Status.CONFLICT);
+        }
+
+        long userId = getUserId();
+        User user = storage.getObject(User.class, new Request(
+                new Columns.All(), new Condition.Equals("id", userId)));
+        String userName = user == null ? null
+                : user.getName() != null && !user.getName().isBlank() ? user.getName() : user.getEmail();
+
+        Date now = new Date();
+        boolean dismiss = request.getDismiss();
+        event.setStatus(dismiss ? AlertEvent.STATUS_DISMISSED : AlertEvent.STATUS_RESOLVED);
+        event.setAttendedBy(userId);
+        event.setAttendedByName(userName);
+        event.setAttendedAt(now);
+        event.setAttendComment(comment);
+        List<String> columns = new ArrayList<>(List.of(
+                "status", "attendedBy", "attendedByName", "attendedAt", "attendComment"));
+        if (dismiss) {
+            event.setDismissedAt(now);
+            columns.add("dismissedAt");
+        } else {
+            event.setResolvedAt(now);
+            columns.add("resolvedAt");
+        }
+        if (event.getAcknowledgedAt() == null) {
+            event.setAcknowledgedAt(now);
+            event.setAcknowledgedBy(userId);
+            columns.add("acknowledgedAt");
+            columns.add("acknowledgedBy");
+        }
+        storage.updateObject(event, new Request(
+                new Columns.Include(columns.toArray(new String[0])), new Condition.Equals("id", id)));
+        return event;
+    }
+
+    private AlertEvent loadForUpdate(long id) throws StorageException {
         checkAlertsAccess();
         permissionsService.checkRestriction(getUserId(), UserRestrictions::getReadonly);
         AlertEvent event = storage.getObject(AlertEvent.class, new Request(
@@ -145,6 +222,11 @@ public class AlertEventResource extends BaseResource {
                 || !alertSecurity.canAccessEvent(getUserId(), event)) {
             throw new SecurityException("Alert event access denied");
         }
+        return event;
+    }
+
+    private void updateStatus(long id, String status) throws StorageException {
+        AlertEvent event = loadForUpdate(id);
 
         event.setStatus(status);
         Date now = new Date();

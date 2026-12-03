@@ -19,14 +19,14 @@ public final class MenuKeys {
             VEHICLES, GEOFENCES, MAP, REPORTS, SETTINGS, ALERTS, MONITORING, ROLES);
 
     public static final List<Map<String, String>> DEFINITIONS = List.of(
-            Map.of("key", VEHICLES, "name", "Vehiculos"),
+            Map.of("key", VEHICLES, "name", "Veh\u00edculos"),
             Map.of("key", GEOFENCES, "name", "Geocercas"),
             Map.of("key", MAP, "name", "Mapa"),
             Map.of("key", REPORTS, "name", "Reportes"),
             Map.of("key", SETTINGS, "name", "Ajustes"),
             Map.of("key", ALERTS, "name", "Alertas"),
             Map.of("key", MONITORING, "name", "Monitoreo"),
-            Map.of("key", ROLES, "name", "Mantenedor de roles"));
+            Map.of("key", ROLES, "name", "Roles y permisos"));
 
     private MenuKeys() {
     }

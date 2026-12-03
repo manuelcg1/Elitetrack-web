@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <!-- Atención de alertas: quién la atendió, cuándo y con qué comentario. -->
+  <changeSet id="alert-attention-20261203" author="elitetrack">
+    <preConditions onFail="MARK_RAN">
+      <tableExists tableName="tc_alert_events" />
+      <not>
+        <columnExists tableName="tc_alert_events" columnName="attendedby" />
+      </not>
+    </preConditions>
+    <addColumn tableName="tc_alert_events">
+      <column name="attendedby" type="INT" />
+      <column name="attendedbyname" type="VARCHAR(128)" />
+      <column name="attendedat" type="TIMESTAMP" />
+      <column name="attendcomment" type="VARCHAR(512)" />
+    </addColumn>
+  </changeSet>
+</databaseChangeLog>

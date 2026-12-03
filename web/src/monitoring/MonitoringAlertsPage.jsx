@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Autocomplete,
@@ -64,7 +65,6 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import MapIcon from '@mui/icons-material/Map';
-import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import SaveIcon from '@mui/icons-material/Save';
 import SearchIcon from '@mui/icons-material/Search';
@@ -76,8 +76,16 @@ import MonitoringMenu from './MonitoringMenu';
 import exportExcel from '../common/util/exportExcel';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import useCompactTableStyles from '../common/theme/compactTableStyles';
-
-const brandGreen = '#00c853';
+import { useRestriction } from '../common/util/permissions';
+import { iconByType, severityColors } from '../common/components/AlertPopupStack';
+import AlertAttendPanel from './alerts/AlertAttendPanel';
+import AlertEventCard from './alerts/AlertEventCard';
+import EmptyState from '../common/components/EmptyState';
+import FilterBar from '../common/components/FilterBar';
+import PersonCell from '../common/components/PersonCell';
+import SectionHeader from '../common/components/SectionHeader';
+import SeverityMark from '../common/components/SeverityMark';
+import StatusPill from '../common/components/StatusPill';
 
 const alertTypes = [
   { value: 'speed', label: 'Exceso de velocidad' },
@@ -98,7 +106,7 @@ const severities = [
   { value: 'low', label: 'Baja', color: 'success' },
   { value: 'medium', label: 'Media', color: 'info' },
   { value: 'high', label: 'Alta', color: 'warning' },
-  { value: 'critical', label: 'Critica', color: 'error' },
+  { value: 'critical', label: 'Crítica', color: 'error' },
 ];
 
 const operators = [
@@ -229,6 +237,19 @@ const filterControlStyles = {
   },
 };
 
+// Fecha local en formato de <input type="date">, hace `daysAgo` días.
+const dateInputValue = (daysAgo = 0) =>
+  new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA');
+
+const defaultHistoryFilters = () => ({
+  from: dateInputValue(7),
+  to: dateInputValue(0),
+  type: 'all',
+  status: 'all',
+  severity: 'all',
+  target: null,
+});
+
 const emptyAlert = {
   name: '',
   type: 'speed',
@@ -334,13 +355,84 @@ const eventLocation = (event) => {
 };
 
 const eventIcon = (type) => {
-  switch (type) {
-    case 'speed':
-      return <SpeedIcon />;
-    default:
-      return <WarningAmberIcon />;
-  }
+  const Icon = iconByType[type] || (type === 'speed' ? SpeedIcon : WarningAmberIcon);
+  return <Icon />;
 };
+
+const isPendingEvent = (event) => ['open', 'acknowledged'].includes(event.status);
+
+const severityTone = (value) => {
+  const severity = getSeverity(value);
+  return { label: severity.label, color: severityColors[severity.value] || severityColors.medium };
+};
+
+const formatClock = (value) =>
+  value
+    ? new Date(value).toLocaleTimeString('es-PE', {
+        timeZone: 'America/Lima',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+    : '-';
+
+const formatDay = (value) =>
+  value
+    ? new Date(value).toLocaleDateString('es-PE', {
+        timeZone: 'America/Lima',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : '-';
+
+// «2026-11-26» → «26/11/2026».
+const formatInputDate = (value) => (value ? value.split('-').reverse().join('/') : '…');
+
+const isToday = (value) => {
+  if (!value) {
+    return false;
+  }
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return new Date(value) >= start;
+};
+
+// Hora si es de hoy; si no, el día (dd/mm).
+const formatEventTime = (value) =>
+  isToday(value)
+    ? formatClock(value)
+    : new Date(value).toLocaleDateString('es-PE', {
+        timeZone: 'America/Lima',
+        day: '2-digit',
+        month: '2-digit',
+      });
+
+const hasThreshold = (event) => Number(event.threshold) > 0;
+
+const formatNumber = (value) =>
+  Number(value || 0).toLocaleString('es-PE', { maximumFractionDigits: 1 });
+
+// Resumen corto de la condición: valor contra límite o el mensaje del evento.
+const eventFact = (event) => {
+  const value = Number(event.value);
+  const threshold = Number(event.threshold);
+  if (value > 0 && threshold > 0) {
+    const excess = Math.round(((value - threshold) / threshold) * 100);
+    return (
+      <>
+        <strong>{`${formatNumber(value)} ${event.unit || ''}`}</strong>
+        {` · límite ${formatNumber(threshold)} ${event.unit || ''}`}
+        {excess > 0 ? ` · +${excess} %` : ''}
+      </>
+    );
+  }
+  return event.message && event.message !== event.alertName ? event.message : null;
+};
+
+// Quién atendió: el nombre guardado al atender o, en eventos antiguos, el id del usuario.
+const attendedByLabel = (event) =>
+  event.attendedByName || (event.acknowledgedBy ? `Usuario ${event.acknowledgedBy}` : '');
 
 const normalizeAlert = (alert = {}) => ({
   ...emptyAlert,
@@ -424,30 +516,29 @@ const buildEventQuery = (filters = {}, options = {}) => {
   return `/api/alert-events?${query.toString()}`;
 };
 
-const KpiCard = ({ title, value, icon, color = brandGreen }) => (
-  <Paper
-    elevation={0}
-    sx={{
-      p: 2,
-      borderRadius: 2,
-      border: '1px solid',
-      borderColor: 'divider',
-      bgcolor: 'background.paper',
-      minHeight: 96,
-    }}
-  >
-    <Stack direction="row" spacing={1.5} alignItems="center">
-      <Avatar sx={{ bgcolor: alpha(color, 0.09), color, width: 42, height: 42 }}>{icon}</Avatar>
-      <Box>
-        <Typography variant="body2" color="text.secondary">
-          {title}
-        </Typography>
-        <Typography variant="h4" sx={{ fontWeight: 900, lineHeight: 1.1 }}>
-          {value}
-        </Typography>
-      </Box>
-    </Stack>
-  </Paper>
+// Separadores de la franja: 2 columnas en celular y una sola fila desde md.
+const kpiStripCells = {
+  '& > *': { borderStyle: 'solid', borderColor: 'divider', borderWidth: 0 },
+  '& > *:nth-of-type(even)': { borderLeftWidth: { xs: 1 } },
+  '& > *:nth-of-type(n+3)': { borderTopWidth: { xs: 1, md: 0 } },
+  '& > *:not(:first-of-type)': { borderLeftWidth: { md: 1 } },
+};
+
+// Indicador de la franja de KPIs: barra de color, etiqueta y valor.
+const KpiItem = ({ title, value, color }) => (
+  <Box sx={{ px: 1.75, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+    <Box sx={{ width: 6, height: 28, borderRadius: 3, bgcolor: color, flex: 'none' }} />
+    <Box sx={{ minWidth: 0 }}>
+      <Typography noWrap sx={{ fontSize: 11.5, color: 'text.secondary' }}>
+        {title}
+      </Typography>
+      <Typography
+        sx={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  </Box>
 );
 
 const FormStepPanel = ({ title, description, children }) => (
@@ -478,6 +569,12 @@ const MonitoringAlertsPage = () => {
   const eliteGreen = theme.palette.primary.main;
   const compactDetail = useMediaQuery('(max-width:1199px)');
   const realtimeAlertEvents = useSelector((state) => state.alertEvents.items);
+  const user = useSelector((state) => state.session.user);
+  const readonly = useRestriction('readonly');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const attendParam = Number(searchParams.get('attend')) || 0;
+  const [attendNotice, setAttendNotice] = useState(null);
+  const [realtimeFiltersExpanded, setRealtimeFiltersExpanded] = useState(false);
   const [alerts, setAlerts] = useState([]);
   const [events, setEvents] = useState([]);
   const [devices, setDevices] = useState([]);
@@ -506,20 +603,15 @@ const MonitoringAlertsPage = () => {
     date: '',
     recent: true,
   });
-  const [historyFilters, setHistoryFilters] = useState({
-    from: '',
-    to: '',
-    type: 'all',
-    status: 'all',
-    severity: 'all',
-    target: null,
-  });
+  const [historyFilters, setHistoryFilters] = useState(defaultHistoryFilters);
+  // Filtros de la última consulta del historial: null hasta que se pulsa «Mostrar».
+  const [appliedHistoryFilters, setAppliedHistoryFilters] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [alertToDelete, setAlertToDelete] = useState(null);
   const [deletingAlert, setDeletingAlert] = useState(false);
-  const [historyFiltersExpanded, setHistoryFiltersExpanded] = useState(true);
   const [exportingHistory, setExportingHistory] = useState(false);
 
   const vehicleOptions = useMemo(
@@ -840,15 +932,29 @@ const MonitoringAlertsPage = () => {
   const eventKpis = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const pending = enrichedEvents.filter(isPendingEvent);
+    const attendedToday = enrichedEvents.filter((event) => {
+      const closedAt = event.attendedAt || event.resolvedAt || event.dismissedAt;
+      return !isPendingEvent(event) && closedAt && new Date(closedAt) >= today;
+    });
+    const attendTimes = attendedToday
+      .filter((event) => event.attendedAt && event.eventTime)
+      .map((event) => new Date(event.attendedAt) - new Date(event.eventTime))
+      .filter((value) => value >= 0);
+    const average = attendTimes.length
+      ? attendTimes.reduce((total, value) => total + value, 0) / attendTimes.length
+      : null;
+    let averageLabel = '-';
+    if (average != null) {
+      const minutes = Math.round(average / 60000);
+      averageLabel =
+        minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    }
     return {
-      open: enrichedEvents.filter((event) => event.status === 'open').length,
-      critical: enrichedEvents.filter((event) => event.severity === 'critical').length,
-      acknowledged: enrichedEvents.filter((event) => event.status === 'acknowledged').length,
-      resolvedToday: enrichedEvents.filter(
-        (event) =>
-          event.status === 'resolved' && event.resolvedAt && new Date(event.resolvedAt) >= today,
-      ).length,
-      unattended: enrichedEvents.filter((event) => event.status === 'open').length,
+      pending: pending.length,
+      critical: pending.filter((event) => event.severity === 'critical').length,
+      attendedToday: attendedToday.length,
+      averageLabel,
     };
   }, [enrichedEvents]);
 
@@ -873,7 +979,8 @@ const MonitoringAlertsPage = () => {
           new Date(event.eventTime).toISOString().slice(0, 10) === currentFilters.date);
       const matchesFrom =
         !currentFilters.from ||
-        (event.eventTime && new Date(event.eventTime) >= new Date(currentFilters.from));
+        (event.eventTime &&
+          new Date(event.eventTime) >= new Date(`${currentFilters.from}T00:00:00`));
       const matchesTo =
         !currentFilters.to ||
         (event.eventTime && new Date(event.eventTime) <= new Date(`${currentFilters.to}T23:59:59`));
@@ -907,9 +1014,16 @@ const MonitoringAlertsPage = () => {
   );
 
   const historyEvents = useMemo(
-    () => filterEvents(enrichedEvents, { ...historyFilters, search: '' }),
-    [enrichedEvents, historyFilters],
+    () =>
+      appliedHistoryFilters
+        ? filterEvents(enrichedEvents, { ...appliedHistoryFilters, search: '' })
+        : [],
+    [enrichedEvents, appliedHistoryFilters],
   );
+
+  const historyPending =
+    !appliedHistoryFilters ||
+    JSON.stringify(appliedHistoryFilters) !== JSON.stringify(historyFilters);
 
   const selectedEventDetail = useMemo(
     () => enrichedEvents.find((event) => event.id === selectedEvent?.id) || selectedEvent,
@@ -1001,12 +1115,19 @@ const MonitoringAlertsPage = () => {
     );
   }, [eventFilters]);
 
-  const loadHistoryEvents = useCallback(async () => {
-    const historyData = await loadJson(
-      buildEventQuery(historyFilters, { limit: eventPageSize, defaultDays: 7 }),
-    );
-    setEvents((current) => mergeById(current, historyData));
-  }, [historyFilters]);
+  const showHistory = async () => {
+    const applied = { ...historyFilters };
+    setHistoryLoading(true);
+    try {
+      const historyData = await loadJson(
+        buildEventQuery(applied, { limit: eventPageSize, defaultDays: 7 }),
+      );
+      setEvents((current) => mergeById(current, historyData));
+      setAppliedHistoryFilters(applied);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -1014,20 +1135,43 @@ const MonitoringAlertsPage = () => {
 
   useEffect(() => {
     if (realtimeAlertEvents.length) {
-      setEvents((current) => mergeById(current, realtimeAlertEvents));
+      setEvents((current) => {
+        const closed = new Set(
+          current.filter((event) => !isPendingEvent(event)).map((event) => event.id),
+        );
+        return mergeById(
+          current,
+          realtimeAlertEvents.filter((event) => !closed.has(event.id)),
+        );
+      });
     }
   }, [realtimeAlertEvents]);
+
+  useEffect(() => {
+    if (!attendParam) {
+      return;
+    }
+    setActiveTab(0);
+    const known = events.find((event) => event.id === attendParam);
+    if (known) {
+      setSelectedEvent(known);
+      setSearchParams({}, { replace: true });
+    } else {
+      fetchOrThrow(`/api/alert-events/${attendParam}`)
+        .then((response) => response.json())
+        .then((event) => {
+          setEvents((current) => mergeById(current, [event]));
+          setSelectedEvent(event);
+        })
+        .catch(() => {})
+        .finally(() => setSearchParams({}, { replace: true }));
+    }
+  }, [attendParam, events, setSearchParams]);
 
   useEffect(() => {
     const interval = setInterval(loadEvents, eventPollInterval);
     return () => clearInterval(interval);
   }, [loadEvents]);
-
-  useEffect(() => {
-    if (activeTab === 1) {
-      loadHistoryEvents();
-    }
-  }, [activeTab, loadHistoryEvents]);
 
   const openNew = () => {
     setItem(emptyAlert);
@@ -1150,31 +1294,18 @@ const MonitoringAlertsPage = () => {
     }
   };
 
-  const handleEventAction = async (event, action) => {
-    try {
-      await fetchOrThrow(`/api/alert-events/${event.id}/${action}`, { method: 'PUT' });
-      const now = new Date().toISOString();
-      const updatedEvent = {
-        ...event,
-        status: {
-          acknowledge: 'acknowledged',
-          resolve: 'resolved',
-          dismiss: 'dismissed',
-        }[action],
-        ...(action === 'acknowledge' && { acknowledgedAt: now }),
-        ...(action === 'resolve' && { resolvedAt: now }),
-        ...(action === 'dismiss' && { dismissedAt: now }),
-      };
-      setEvents((current) =>
-        current.map((currentEvent) =>
-          currentEvent.id === updatedEvent.id ? updatedEvent : currentEvent,
-        ),
-      );
-      setSelectedEvent((current) => (current?.id === updatedEvent.id ? updatedEvent : current));
-      await loadEvents();
-    } catch (error) {
-      setSaveError(error.message || 'No se pudo actualizar el evento');
-    }
+  // La alerta atendida sale de tiempo real y queda en el historial con su registro.
+  const handleAttendSaved = (updated, dismiss) => {
+    setEvents((current) =>
+      current.map((event) => (event.id === updated.id ? { ...event, ...updated } : event)),
+    );
+    setSelectedEvent(null);
+    setAttendNotice({ event: updated, dismiss, open: true });
+  };
+
+  const openAttend = (event) => {
+    setActiveTab(0);
+    setSelectedEvent(event);
   };
 
   const openEventMap = (event) => {
@@ -1911,12 +2042,12 @@ const MonitoringAlertsPage = () => {
   };
 
   const renderEventActions = (event) => (
-    <Stack direction="row" spacing={0.5} flexWrap="wrap">
+    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
       <Tooltip title="Ver en mapa">
         <span>
           <IconButton
             size="small"
-            disabled={!event.latitude || !event.longitude}
+            disabled={!hasEventLocation(event)}
             onClick={(clickEvent) => {
               clickEvent.stopPropagation();
               openEventMap(event);
@@ -1926,69 +2057,137 @@ const MonitoringAlertsPage = () => {
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title="Atender">
-        <span>
+      {isPendingEvent(event) && !readonly && (
+        <Tooltip title="Atender">
           <IconButton
             size="small"
-            disabled={event.status !== 'open'}
+            color="primary"
             onClick={(clickEvent) => {
               clickEvent.stopPropagation();
-              handleEventAction(event, 'acknowledge');
+              openAttend(event);
             }}
           >
             <CheckCircleIcon fontSize="small" />
           </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title="Resolver">
-        <span>
-          <IconButton
-            size="small"
-            color="success"
-            disabled={event.status === 'resolved' || event.status === 'dismissed'}
-            onClick={(clickEvent) => {
-              clickEvent.stopPropagation();
-              handleEventAction(event, 'resolve');
-            }}
-          >
-            <SaveIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title="Descartar">
-        <span>
-          <IconButton
-            size="small"
-            color="error"
-            disabled={event.status === 'resolved' || event.status === 'dismissed'}
-            onClick={(clickEvent) => {
-              clickEvent.stopPropagation();
-              handleEventAction(event, 'dismiss');
-            }}
-          >
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
+        </Tooltip>
+      )}
     </Stack>
   );
 
-  const renderEventFilters = (
-    currentFilters,
-    setCurrentFilters,
-    includeDateRange = false,
-    expanded = true,
-    onToggle,
-  ) => (
+  const renderAttendPanel = (event) => (
+    <AlertAttendPanel
+      event={{
+        ...event,
+        timeLabel: isToday(event.eventTime)
+          ? `hoy ${formatClock(event.eventTime)}`
+          : formatDateTime(event.eventTime),
+      }}
+      severity={severityTone(event.severity)}
+      icon={eventIcon(event.type)}
+      facts={[
+        ...(hasThreshold(event)
+          ? [
+              ['Valor detectado', `${formatNumber(event.value)} ${event.unit || ''}`, true],
+              ['Límite', `${formatNumber(event.threshold)} ${event.unit || ''}`],
+            ]
+          : [
+              ['Tipo', getTypeLabel(event.type), true],
+              ['Detectada', formatDateTime(event.eventTime)],
+            ]),
+        ['Conductor', event.driverName || '-'],
+        ['Flota', event.groupName || '-'],
+      ]}
+      location={eventLocation(event)}
+      hasLocation={hasEventLocation(event)}
+      user={user}
+      readonly={readonly}
+      onLocation={() => openEventMap(event)}
+      onClose={() => setSelectedEvent(null)}
+      onSaved={handleAttendSaved}
+    />
+  );
+
+  // Tipo, severidad, estado y flota: comunes a «En tiempo real» y a «Historial».
+  const renderFilterFields = (currentFilters, setCurrentFilters) => (
+    <>
+      <FormControl>
+        <InputLabel>Tipo</InputLabel>
+        <Select
+          label="Tipo"
+          value={currentFilters.type}
+          onChange={(event) =>
+            setCurrentFilters((current) => ({ ...current, type: event.target.value }))
+          }
+        >
+          <MenuItem value="all">Todos</MenuItem>
+          {alertTypes.map((type) => (
+            <MenuItem key={type.value} value={type.value}>
+              {type.label}
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+      <FormControl>
+        <InputLabel>Severidad</InputLabel>
+        <Select
+          label="Severidad"
+          value={currentFilters.severity}
+          onChange={(event) =>
+            setCurrentFilters((current) => ({ ...current, severity: event.target.value }))
+          }
+        >
+          <MenuItem value="all">Todas</MenuItem>
+          {severities.map((severity) => (
+            <MenuItem key={severity.value} value={severity.value}>
+              {severity.label}
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+      <FormControl>
+        <InputLabel>Estado</InputLabel>
+        <Select
+          label="Estado"
+          value={currentFilters.status}
+          onChange={(event) =>
+            setCurrentFilters((current) => ({ ...current, status: event.target.value }))
+          }
+        >
+          <MenuItem value="all">Todos</MenuItem>
+          {Object.entries(statusLabels).map(([value, label]) => (
+            <MenuItem key={value} value={value}>
+              {label}
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+      <Autocomplete
+        options={targetOptions}
+        value={currentFilters.target}
+        isOptionEqualToValue={(option, value) => optionKey(option) === optionKey(value)}
+        getOptionLabel={(option) => option?.label || ''}
+        onChange={(_, selected) =>
+          setCurrentFilters((current) => ({ ...current, target: selected }))
+        }
+        renderInput={(params) => <TextField {...params} label="Flota / vehículo" />}
+      />
+    </>
+  );
+
+  const renderEventFilters = (currentFilters, setCurrentFilters, expanded = true, onToggle) => (
     <Paper
       elevation={0}
-      sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+      sx={{
+        px: 2,
+        py: expanded ? 2 : 0.75,
+        borderRadius: '14px',
+        border: '1px solid',
+        borderColor: 'divider',
+      }}
     >
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: expanded ? 2 : 0 }}>
-        <FilterAltIcon color="action" />
-        <Typography variant="subtitle1" sx={{ flex: 1, fontWeight: 800 }}>
-          Filtros
-        </Typography>
+        <FilterAltIcon color="action" fontSize="small" />
+        <Typography sx={{ flex: 1, fontWeight: 700, fontSize: 14 }}>Filtros</Typography>
         {onToggle && (
           <Tooltip title={expanded ? 'Contraer filtros' : 'Expandir filtros'}>
             <IconButton
@@ -2007,139 +2206,81 @@ const MonitoringAlertsPage = () => {
             display: 'grid',
             gridTemplateColumns: {
               xs: '1fr',
-              md: includeDateRange ? 'repeat(4, 1fr)' : '2fr repeat(5, 1fr)',
+              md: '2fr repeat(5, 1fr)',
             },
             gap: 1.5,
             ...filterControlStyles,
           }}
         >
-          {!includeDateRange && (
-            <TextField
-              label="Buscar vehículo, conductor o alerta"
-              value={currentFilters.search}
-              onChange={(event) =>
-                setCurrentFilters((current) => ({ ...current, search: event.target.value }))
-              }
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-              }}
-            />
-          )}
-          {includeDateRange && (
-            <>
-              <TextField
-                type="date"
-                label="Desde"
-                value={currentFilters.from}
-                onChange={(event) =>
-                  setCurrentFilters((current) => ({ ...current, from: event.target.value }))
-                }
-                InputLabelProps={{ shrink: true }}
-              />
-              <TextField
-                type="date"
-                label="Hasta"
-                value={currentFilters.to}
-                onChange={(event) =>
-                  setCurrentFilters((current) => ({ ...current, to: event.target.value }))
-                }
-                InputLabelProps={{ shrink: true }}
-              />
-            </>
-          )}
-          <FormControl>
-            <InputLabel>Tipo</InputLabel>
-            <Select
-              label="Tipo"
-              value={currentFilters.type}
-              onChange={(event) =>
-                setCurrentFilters((current) => ({ ...current, type: event.target.value }))
-              }
-            >
-              <MenuItem value="all">Todos</MenuItem>
-              {alertTypes.map((type) => (
-                <MenuItem key={type.value} value={type.value}>
-                  {type.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl>
-            <InputLabel>Severidad</InputLabel>
-            <Select
-              label="Severidad"
-              value={currentFilters.severity}
-              onChange={(event) =>
-                setCurrentFilters((current) => ({ ...current, severity: event.target.value }))
-              }
-            >
-              <MenuItem value="all">Todas</MenuItem>
-              {severities.map((severity) => (
-                <MenuItem key={severity.value} value={severity.value}>
-                  {severity.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl>
-            <InputLabel>Estado</InputLabel>
-            <Select
-              label="Estado"
-              value={currentFilters.status}
-              onChange={(event) =>
-                setCurrentFilters((current) => ({ ...current, status: event.target.value }))
-              }
-            >
-              <MenuItem value="all">Todos</MenuItem>
-              {Object.entries(statusLabels).map(([value, label]) => (
-                <MenuItem key={value} value={value}>
-                  {label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Autocomplete
-            options={targetOptions}
-            value={currentFilters.target}
-            isOptionEqualToValue={(option, value) => optionKey(option) === optionKey(value)}
-            getOptionLabel={(option) => option?.label || ''}
-            onChange={(_, selected) =>
-              setCurrentFilters((current) => ({ ...current, target: selected }))
+          <TextField
+            label="Buscar vehículo, conductor o alerta"
+            value={currentFilters.search}
+            onChange={(event) =>
+              setCurrentFilters((current) => ({ ...current, search: event.target.value }))
             }
-            renderInput={(params) => <TextField {...params} label="Flota / vehículo" />}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon />
+                </InputAdornment>
+              ),
+            }}
           />
-          {!includeDateRange && (
-            <TextField
-              type="date"
-              label="Fecha"
-              value={currentFilters.date}
-              onChange={(event) =>
-                setCurrentFilters((current) => ({ ...current, date: event.target.value }))
-              }
-              InputLabelProps={{ shrink: true }}
-            />
-          )}
-          {!includeDateRange && (
-            <FormControlLabel
-              sx={{ m: 0, minHeight: 56 }}
-              control={
-                <Switch
-                  checked={currentFilters.recent}
-                  onChange={(event) =>
-                    setCurrentFilters((current) => ({ ...current, recent: event.target.checked }))
-                  }
-                />
-              }
-              label="Mas reciente"
-            />
-          )}
+          {renderFilterFields(currentFilters, setCurrentFilters)}
+          <TextField
+            type="date"
+            label="Fecha"
+            value={currentFilters.date}
+            onChange={(event) =>
+              setCurrentFilters((current) => ({ ...current, date: event.target.value }))
+            }
+            InputLabelProps={{ shrink: true }}
+          />
+          <FormControlLabel
+            sx={{ m: 0, minHeight: 56 }}
+            control={
+              <Switch
+                checked={currentFilters.recent}
+                onChange={(event) =>
+                  setCurrentFilters((current) => ({ ...current, recent: event.target.checked }))
+                }
+              />
+            }
+            label="Mas reciente"
+          />
         </Box>
       </Collapse>
     </Paper>
+  );
+
+  const renderHistoryFilters = () => (
+    <FilterBar
+      columns={6}
+      onShow={showHistory}
+      onClear={() => setHistoryFilters(defaultHistoryFilters())}
+      loading={historyLoading}
+      pending={historyPending}
+    >
+      <TextField
+        type="date"
+        label="Desde"
+        value={historyFilters.from}
+        onChange={(event) =>
+          setHistoryFilters((current) => ({ ...current, from: event.target.value }))
+        }
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+      <TextField
+        type="date"
+        label="Hasta"
+        value={historyFilters.to}
+        onChange={(event) =>
+          setHistoryFilters((current) => ({ ...current, to: event.target.value }))
+        }
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+      {renderFilterFields(historyFilters, setHistoryFilters)}
+    </FilterBar>
   );
 
   const exportHistory = async () => {
@@ -2160,8 +2301,9 @@ const MonitoringAlertsPage = () => {
         Limite: Number(event.threshold || 0),
         Unidad: event.unit || '',
         Ubicación: eventLocation(event),
-        'Atendido por': event.acknowledgedBy || '',
-        'Fecha de atencion': formatDateTime(event.acknowledgedAt),
+        'Atendido por': attendedByLabel(event),
+        'Fecha de atención': formatDateTime(event.attendedAt || event.acknowledgedAt),
+        Comentario: event.attendComment || '',
         'Fecha de resolucion': formatDateTime(event.resolvedAt),
         'Fecha de descarte': formatDateTime(event.dismissedAt),
       }));
@@ -2182,64 +2324,29 @@ const MonitoringAlertsPage = () => {
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', lg: selectedEvent ? 'minmax(0, 1fr) 360px' : '1fr' },
-        gap: 2,
+        gridTemplateColumns: {
+          xs: '1fr',
+          lg: selectedEventDetail ? 'minmax(0, 1fr) 380px' : '1fr',
+        },
+        gap: 1.5,
         alignItems: 'start',
       }}
     >
-      <Stack spacing={1.5}>
+      <Stack spacing={1.25}>
         {realtimeEvents.map((event) => (
-          <Paper
+          <AlertEventCard
             key={event.id}
-            elevation={0}
+            event={event}
+            severity={severityTone(event.severity)}
+            icon={eventIcon(event.type)}
+            fact={eventFact(event)}
+            location={eventLocation(event)}
+            time={formatEventTime(event.eventTime)}
+            ago={relativeTime(event.eventTime).toLowerCase()}
+            statusLabel={event.status === 'acknowledged' ? 'En atención' : 'Sin atender'}
+            selected={selectedEventDetail?.id === event.id}
             onClick={() => setSelectedEvent(event)}
-            sx={{
-              p: 2,
-              borderRadius: 2,
-              border: '1px solid',
-              borderColor: selectedEventDetail?.id === event.id ? eliteGreen : 'divider',
-              cursor: 'pointer',
-              bgcolor: 'background.paper',
-            }}
-          >
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={2}
-              alignItems={{ sm: 'center' }}
-            >
-              <Avatar sx={{ bgcolor: alpha(eliteGreen, 0.09), color: eliteGreen }}>
-                {eventIcon(event.type)}
-              </Avatar>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                  <Typography variant="subtitle1" sx={{ fontWeight: 900 }}>
-                    {event.alertName}
-                  </Typography>
-                  <Chip
-                    size="small"
-                    label={getSeverity(event.severity).label}
-                    color={getSeverity(event.severity).color}
-                  />
-                  <Chip
-                    size="small"
-                    label={statusLabels[event.status] || event.status}
-                    color={statusColors[event.status]}
-                  />
-                </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {event.deviceName} · Conductor: {event.driverName}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  Valor {Number(event.value || 0).toFixed(1)} {event.unit} · Limite{' '}
-                  {Number(event.threshold || 0).toFixed(1)} {event.unit}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {relativeTime(event.eventTime)} · {eventLocation(event)}
-                </Typography>
-              </Box>
-              {renderEventActions(event)}
-            </Stack>
-          </Paper>
+          />
         ))}
         {!realtimeEvents.length && (
           <Paper
@@ -2247,16 +2354,31 @@ const MonitoringAlertsPage = () => {
             sx={{
               p: 5,
               textAlign: 'center',
-              borderRadius: 2,
+              borderRadius: '14px',
               border: '1px solid',
               borderColor: 'divider',
             }}
           >
-            <NotificationsActiveIcon sx={{ fontSize: 44, color: 'text.disabled', mb: 1 }} />
-            <Typography color="text.secondary">
-              {events.some((event) => event.status === 'open')
-                ? 'No se encontraron eventos con los filtros seleccionados'
-                : 'No hay eventos abiertos'}
+            <Avatar
+              sx={{
+                width: 56,
+                height: 56,
+                mx: 'auto',
+                mb: 1.25,
+                borderRadius: '16px',
+                bgcolor: alpha(eliteGreen, 0.1),
+                color: eliteGreen,
+              }}
+            >
+              <CheckIcon />
+            </Avatar>
+            <Typography sx={{ fontWeight: 800 }}>
+              {events.some(isPendingEvent) ? 'Sin resultados' : 'Todo atendido'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {events.some(isPendingEvent)
+                ? 'No hay alertas pendientes con los filtros seleccionados.'
+                : 'No hay alertas pendientes. Las atendidas están en Historial.'}
             </Typography>
           </Paper>
         )}
@@ -2265,112 +2387,229 @@ const MonitoringAlertsPage = () => {
         <Paper
           elevation={0}
           sx={{
-            display: { xs: 'none', lg: 'block' },
-            p: 2,
-            borderRadius: 2,
+            display: { xs: 'none', lg: 'flex' },
+            flexDirection: 'column',
+            borderRadius: '16px',
             border: '1px solid',
             borderColor: 'divider',
+            overflow: 'hidden',
             position: 'sticky',
             top: 16,
+            maxHeight: 'calc(100vh - 140px)',
+            boxShadow: '0 2px 6px rgba(15,23,42,.06), 0 18px 44px rgba(15,23,42,.12)',
           }}
         >
-          {renderEventDetail(selectedEventDetail, false)}
+          {isPendingEvent(selectedEventDetail)
+            ? renderAttendPanel(selectedEventDetail)
+            : renderEventDetail(selectedEventDetail)}
         </Paper>
       )}
     </Box>
   );
 
-  const renderHistory = () => (
-    <Paper
-      elevation={0}
-      sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
-    >
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={1}
-        alignItems={{ sm: 'center' }}
-        sx={{ mb: 2 }}
+  const historyCounts = useMemo(
+    () =>
+      historyEvents.reduce((counts, event) => {
+        counts[event.status] = (counts[event.status] || 0) + 1;
+        return counts;
+      }, {}),
+    [historyEvents],
+  );
+
+  const renderHistoryTable = () => (
+    <>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 2.75,
+          rowGap: 0.75,
+          px: 2,
+          py: 1.5,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
       >
-        <Typography variant="h6" sx={{ flex: 1, fontWeight: 900 }}>
-          Historial de eventos
+        <Typography sx={{ fontWeight: 700 }}>
+          {`${historyEvents.length} ${historyEvents.length === 1 ? 'evento' : 'eventos'}`}
         </Typography>
-        <Button
-          variant="outlined"
-          startIcon={exportingHistory ? <CircularProgress size={16} /> : <DownloadIcon />}
-          disabled={!historyEvents.length || exportingHistory}
-          onClick={exportHistory}
-        >
-          Descargar registros
-        </Button>
-      </Stack>
+        {Object.entries(statusLabels)
+          .filter(([status]) => historyCounts[status])
+          .map(([status, label]) => (
+            <Box
+              key={status}
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13 }}
+            >
+              <Box
+                sx={(theme) => ({
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  bgcolor:
+                    statusColors[status] === 'default'
+                      ? theme.palette.text.disabled
+                      : theme.palette[statusColors[status]].main,
+                })}
+              />
+              <Box component="span" sx={{ color: 'text.secondary' }}>
+                {label}
+              </Box>
+              <Box component="span" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                {historyCounts[status]}
+              </Box>
+            </Box>
+          ))}
+        <Box sx={{ flex: 1 }} />
+        <Typography variant="body2" color="text.secondary">
+          {`${formatInputDate(appliedHistoryFilters.from)} – ${formatInputDate(appliedHistoryFilters.to)}`}
+        </Typography>
+      </Box>
       <TableContainer>
-        <Table size="small" className={tableClasses.table}>
+        <Table
+          size="small"
+          sx={{
+            '& th': {
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: 'text.secondary',
+              textTransform: 'uppercase',
+              letterSpacing: '.04em',
+              bgcolor: 'action.hover',
+              whiteSpace: 'nowrap',
+            },
+            '& td': { verticalAlign: 'top', py: 1.25, borderColor: 'divider' },
+            '& th, & td': { px: 2 },
+          }}
+        >
           <TableHead>
             <TableRow>
               <TableCell>Fecha</TableCell>
-              <TableCell>Estado</TableCell>
-              <TableCell>Severidad</TableCell>
               <TableCell>Alerta</TableCell>
               <TableCell>Vehículo</TableCell>
-              <TableCell>Tipo</TableCell>
               <TableCell>Valor</TableCell>
-              <TableCell>Ubicación</TableCell>
+              <TableCell>Estado</TableCell>
               <TableCell>Atendido por</TableCell>
-              <TableCell>Resuelto en</TableCell>
-              <TableCell align="right">Acciones</TableCell>
+              <TableCell>Comentario</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {historyEvents.map((event) => (
-              <TableRow
-                key={event.id}
-                hover
-                onClick={() => setSelectedEvent(event)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>{formatDateTime(event.eventTime)}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={statusLabels[event.status] || event.status}
-                    color={statusColors[event.status]}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={getSeverity(event.severity).label}
-                    color={getSeverity(event.severity).color}
-                    variant="outlined"
-                  />
-                </TableCell>
-                <TableCell>{event.alertName}</TableCell>
-                <TableCell>{event.deviceName}</TableCell>
-                <TableCell>{getTypeLabel(event.type)}</TableCell>
-                <TableCell>
-                  {Number(event.value || 0).toFixed(1)} {event.unit}
-                </TableCell>
-                <TableCell>{eventLocation(event)}</TableCell>
-                <TableCell>{event.acknowledgedBy || '-'}</TableCell>
-                <TableCell>{formatDateTime(event.resolvedAt)}</TableCell>
-                <TableCell align="right">{renderEventActions(event)}</TableCell>
-              </TableRow>
-            ))}
-            {!historyEvents.length && (
-              <TableRow>
-                <TableCell colSpan={11}>
-                  <Box sx={{ py: 5, textAlign: 'center' }}>
-                    <Typography color="text.secondary">
-                      No se encontraron eventos con los filtros seleccionados
+            {historyEvents.map((event) => {
+              const severity = severityTone(event.severity);
+              const attendedBy = attendedByLabel(event);
+              const attendedAt =
+                event.attendedAt || event.resolvedAt || event.dismissedAt || event.acknowledgedAt;
+              return (
+                <TableRow
+                  key={event.id}
+                  hover
+                  onClick={() => setSelectedEvent(event)}
+                  sx={{ cursor: 'pointer' }}
+                >
+                  <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatDay(event.eventTime)}
+                    <Typography variant="caption" color="text.disabled" sx={{ display: 'block' }}>
+                      {formatClock(event.eventTime)}
                     </Typography>
-                  </Box>
-                </TableCell>
-              </TableRow>
-            )}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 180 }}>
+                    <SeverityMark
+                      color={severity.color}
+                      label={event.alertName || getTypeLabel(event.type)}
+                      caption={severity.label}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 120 }}>
+                    {event.deviceName || '-'}
+                    {event.driverName && event.driverName !== '-' && (
+                      <Typography variant="caption" color="text.disabled" sx={{ display: 'block' }}>
+                        {event.driverName}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {hasThreshold(event) ? `${formatNumber(event.value)} ${event.unit || ''}` : '-'}
+                  </TableCell>
+                  <TableCell>
+                    <StatusPill
+                      label={statusLabels[event.status] || event.status}
+                      tone={statusColors[event.status]}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>
+                    {attendedBy ? (
+                      <PersonCell
+                        name={attendedBy}
+                        caption={
+                          attendedAt
+                            ? `${formatDay(attendedAt).slice(0, 5)} · ${formatClock(attendedAt)}`
+                            : ''
+                        }
+                      />
+                    ) : (
+                      '-'
+                    )}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 200, maxWidth: 320 }}>
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      title={event.attendComment || ''}
+                      sx={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {event.attendComment || '-'}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>
-    </Paper>
+    </>
+  );
+
+  const renderHistory = () => (
+    <Box sx={{ display: 'grid', gap: 1.5 }}>
+      <SectionHeader
+        title="Historial de eventos"
+        actions={
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={exportingHistory ? <CircularProgress size={16} /> : <DownloadIcon />}
+            disabled={!historyEvents.length || exportingHistory}
+            onClick={exportHistory}
+            sx={{ borderColor: 'divider', fontWeight: 600 }}
+          >
+            Descargar Excel
+          </Button>
+        }
+      />
+      {renderHistoryFilters()}
+      <Paper
+        elevation={0}
+        sx={{
+          borderRadius: '12px',
+          border: '1px solid',
+          borderColor: 'divider',
+          overflow: 'hidden',
+        }}
+      >
+        {!appliedHistoryFilters && (
+          <EmptyState icon={<FilterAltIcon />} title="Aún no hay resultados" />
+        )}
+        {appliedHistoryFilters && !historyEvents.length && (
+          <EmptyState icon={<SearchIcon />} title="No se encontraron eventos" />
+        )}
+        {appliedHistoryFilters && historyEvents.length > 0 && renderHistoryTable()}
+      </Paper>
+    </Box>
   );
 
   const renderEventDetail = (event, showClose = true) => (
@@ -2526,14 +2765,50 @@ const MonitoringAlertsPage = () => {
             </Stack>
           </Paper>
 
+          {event.attendedAt && (
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 900, mb: 1.25 }}>
+                {event.status === 'dismissed' ? 'Descartada' : 'Atención'}
+              </Typography>
+              <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 1.25 }}>
+                <Avatar sx={{ width: 32, height: 32, fontSize: 12.5, bgcolor: 'primary.main' }}>
+                  {initials(attendedByLabel(event))}
+                </Avatar>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {attendedByLabel(event)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {formatDateTime(event.attendedAt)}
+                  </Typography>
+                </Box>
+              </Stack>
+              <Typography
+                variant="body2"
+                sx={{
+                  p: 1.25,
+                  borderRadius: 1.5,
+                  bgcolor: 'action.hover',
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {event.attendComment}
+              </Typography>
+            </Paper>
+          )}
+
           <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 900, mb: 1.25 }}>
-              Linea de tiempo
+              Línea de tiempo
             </Typography>
             {[
               ['Evento generado', event.eventTime],
               ['Notificacion enviada', event.attributes?.notificationTime],
-              ['Atendido por usuario', event.acknowledgedAt],
+              [
+                attendedByLabel(event) ? `Atendido por ${attendedByLabel(event)}` : 'Atendido',
+                event.attendedAt || event.acknowledgedAt,
+              ],
               [
                 event.status === 'dismissed' ? 'Descartado' : 'Resuelto',
                 event.resolvedAt || event.dismissedAt,
@@ -2602,138 +2877,140 @@ const MonitoringAlertsPage = () => {
           elevation={0}
           sx={{
             px: { xs: 1.5, md: 2 },
-            py: { xs: 1.25, md: 1.5 },
-            borderRadius: 2,
+            pt: { xs: 1.25, md: 1.5 },
+            borderRadius: '14px',
             border: '1px solid',
             borderColor: 'divider',
           }}
         >
-          <Stack
-            direction={{ xs: 'column', md: 'row' }}
-            spacing={1.25}
-            alignItems={{ md: 'center' }}
-          >
-            <Box sx={{ flex: 1 }}>
-              <Typography variant="h5" sx={{ fontWeight: 900, lineHeight: 1.15 }}>
+          <Stack direction="row" spacing={1.25} alignItems="center">
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}>
                 Alertas
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Configura reglas para detectar eventos importantes de tu flota.
               </Typography>
             </Box>
             <Button
-              variant="contained"
+              variant="outlined"
+              color="inherit"
               startIcon={<AddIcon />}
               onClick={openNew}
-              sx={{ minHeight: 40, bgcolor: eliteGreen }}
+              sx={{
+                minHeight: 36,
+                borderRadius: '10px',
+                borderColor: 'divider',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+              }}
             >
               Nueva alerta
             </Button>
           </Stack>
-        </Paper>
-
-        <Paper elevation={0} sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
           <Tabs
             value={activeTab}
             onChange={(_, value) => setActiveTab(value)}
             variant="scrollable"
             scrollButtons="auto"
-            sx={{ px: 1 }}
+            sx={{ mt: 0.5, minHeight: 42, '& .MuiTab-root': { minHeight: 42, fontWeight: 700 } }}
           >
-            <Tab label="Eventos en tiempo real" />
-            <Tab label="Historial de eventos" />
-            <Tab label="Configuración de alertas" />
+            <Tab
+              iconPosition="end"
+              icon={
+                eventKpis.pending ? (
+                  <Box
+                    component="span"
+                    sx={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      color: '#fff',
+                      bgcolor: 'error.main',
+                      borderRadius: 999,
+                      px: 0.75,
+                      lineHeight: '18px',
+                    }}
+                  >
+                    {eventKpis.pending}
+                  </Box>
+                ) : undefined
+              }
+              label="En tiempo real"
+            />
+            <Tab label="Historial" />
+            <Tab label="Configuración" />
           </Tabs>
         </Paper>
 
         {activeTab === 0 && (
           <>
-            <Box
+            <Paper
+              elevation={0}
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
-                gap: 2,
+                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, 1fr)' },
+                borderRadius: '14px',
+                border: '1px solid',
+                borderColor: 'divider',
+                overflow: 'hidden',
+                ...kpiStripCells,
               }}
             >
-              <KpiCard
-                title="Alertas abiertas"
-                value={eventKpis.open}
-                icon={<ErrorOutlineIcon />}
+              <KpiItem
+                title="Pendientes"
+                value={eventKpis.pending}
                 color={theme.palette.warning.main}
               />
-              <KpiCard
-                title="Criticas"
+              <KpiItem
+                title="Críticas"
                 value={eventKpis.critical}
-                icon={<WarningAmberIcon />}
-                color={theme.palette.error.main}
+                color={severityColors.critical}
               />
-              <KpiCard
-                title="Atendidas"
-                value={eventKpis.acknowledged}
-                icon={<CheckCircleIcon />}
+              <KpiItem
+                title="Atendidas hoy"
+                value={eventKpis.attendedToday}
+                color={theme.palette.success.main}
+              />
+              <KpiItem
+                title="Tiempo medio de atención"
+                value={eventKpis.averageLabel}
                 color={theme.palette.info.main}
               />
-              <KpiCard title="Resueltas hoy" value={eventKpis.resolvedToday} icon={<SaveIcon />} />
-              <KpiCard
-                title="Sin atender"
-                value={eventKpis.unattended}
-                icon={<NotificationsActiveIcon />}
-                color={theme.palette.warning.main}
-              />
-            </Box>
-            {renderEventFilters(eventFilters, setEventFilters)}
+            </Paper>
+            {renderEventFilters(eventFilters, setEventFilters, realtimeFiltersExpanded, () =>
+              setRealtimeFiltersExpanded((current) => !current),
+            )}
             {renderEventCards()}
           </>
         )}
 
-        {activeTab === 1 && (
-          <>
-            {renderEventFilters(
-              historyFilters,
-              setHistoryFilters,
-              true,
-              historyFiltersExpanded,
-              () => setHistoryFiltersExpanded((current) => !current),
-            )}
-            {renderHistory()}
-          </>
-        )}
+        {activeTab === 1 && <>{renderHistory()}</>}
 
         {activeTab === 2 && (
           <>
-            <Box
+            <Paper
+              elevation={0}
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
-                gap: 2,
+                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(5, 1fr)' },
+                borderRadius: '14px',
+                border: '1px solid',
+                borderColor: 'divider',
+                overflow: 'hidden',
+                ...kpiStripCells,
               }}
             >
-              <KpiCard title="Alertas activas" value={kpis.active} icon={<CheckCircleIcon />} />
-              <KpiCard
+              <KpiItem
+                title="Alertas activas"
+                value={kpis.active}
+                color={theme.palette.success.main}
+              />
+              <KpiItem
                 title="Alertas inactivas"
                 value={kpis.inactive}
-                icon={<PowerSettingsNewIcon />}
-                color={theme.palette.text.secondary}
+                color={theme.palette.text.disabled}
               />
-              <KpiCard
-                title="Eventos hoy"
-                value={kpis.today}
-                icon={<NotificationsActiveIcon />}
-                color={theme.palette.info.main}
-              />
-              <KpiCard
-                title="Criticas"
-                value={kpis.critical}
-                icon={<WarningAmberIcon />}
-                color={theme.palette.error.main}
-              />
-              <KpiCard
-                title="Sin atender"
-                value={kpis.open}
-                icon={<ErrorOutlineIcon />}
-                color={theme.palette.warning.main}
-              />
-            </Box>
+              <KpiItem title="Eventos hoy" value={kpis.today} color={theme.palette.info.main} />
+              <KpiItem title="Críticas" value={kpis.critical} color={severityColors.critical} />
+              <KpiItem title="Sin atender" value={kpis.open} color={theme.palette.warning.main} />
+            </Paper>
 
             <Paper
               elevation={0}
@@ -3147,8 +3424,42 @@ const MonitoringAlertsPage = () => {
             sx: { width: { xs: '100%', sm: 460 }, maxWidth: '100%', overflow: 'hidden' },
           }}
         >
-          {selectedEventDetail && renderEventDetail(selectedEventDetail)}
+          {selectedEventDetail &&
+            (activeTab === 0 && isPendingEvent(selectedEventDetail)
+              ? renderAttendPanel(selectedEventDetail)
+              : renderEventDetail(selectedEventDetail))}
         </Drawer>
+
+        <Snackbar
+          open={Boolean(attendNotice?.open)}
+          autoHideDuration={6000}
+          onClose={() => setAttendNotice((current) => current && { ...current, open: false })}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        >
+          <Alert
+            severity="success"
+            variant="filled"
+            onClose={() => setAttendNotice((current) => current && { ...current, open: false })}
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => {
+                  setActiveTab(1);
+                  setSelectedEvent(attendNotice?.event);
+                  setAttendNotice((current) => current && { ...current, open: false });
+                }}
+              >
+                Ver en historial
+              </Button>
+            }
+          >
+            {attendNotice &&
+              `${enrichedEvents.find((event) => event.id === attendNotice.event.id)?.alertName || 'Alerta'} ${
+                attendNotice.dismiss ? 'descartada' : 'atendida'
+              }`}
+          </Alert>
+        </Snackbar>
 
         <Dialog
           open={Boolean(alertToDelete)}
