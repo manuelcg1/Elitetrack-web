@@ -48,5 +48,6 @@
   <include file="changelog-gps-inventory-identifier.xml" relativeToChangelogFile="true" />
   <include file="changelog-geofence-folder-permissions.xml" relativeToChangelogFile="true" />
   <include file="changelog-sutran-crc.xml" relativeToChangelogFile="true" />
+  <include file="changelog-alert-attention.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>
