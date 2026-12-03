@@ -38,6 +38,7 @@ const GeofencesList = ({ onGeofenceSelected }) => {
           <ListItemButton key={item.id} onClick={() => onGeofenceSelected(item.id)}>
             <ListItemText primary={item.name} />
             <CollectionActions
+              editMenu="geofences"
               itemId={item.id}
               editPath="/settings/geofence"
               endpoint="geofences"

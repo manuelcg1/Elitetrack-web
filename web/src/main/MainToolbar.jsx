@@ -26,7 +26,7 @@ import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import SearchIcon from '@mui/icons-material/Search';
 import TuneIcon from '@mui/icons-material/Tune';
 import { useTranslation } from '../common/components/LocalizationProvider';
-import { useDeviceReadonly } from '../common/util/permissions';
+import { useDeviceEdit, useDeviceReadonly } from '../common/util/permissions';
 import DeviceRow from './DeviceRow';
 import { PanelHeader } from './components/PanelHeader';
 
@@ -73,7 +73,8 @@ const MainToolbar = ({
   const navigate = useNavigate();
   const t = useTranslation();
 
-  const deviceReadonly = useDeviceReadonly();
+  const deviceEdit = useDeviceEdit();
+  const deviceReadonly = useDeviceReadonly() || !deviceEdit;
   const groups = useSelector((state) => state.groups.items);
   const devices = useSelector((state) => state.devices.items);
 

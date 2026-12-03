@@ -12,12 +12,14 @@ import { COMPACT_DESKTOP_DRAWER_WIDTH } from '../common/theme/navigation';
 const MonitoringMenu = () => {
   const location = useLocation();
   const showMonitoring = useMenuAccess('monitoring');
+  const showHealth = useMenuAccess('monitoring.health');
+  const showForwarder = useMenuAccess('monitoring.forwarder');
   const showAlerts = useMenuAccess('alerts');
 
   // Mantenimiento, Inventario GPS y Servidor se ocultan de forma temporal; sus rutas siguen activas.
   return (
     <List>
-      {showMonitoring && (
+      {showMonitoring && showHealth && (
         <MenuItem
           title="Salud GPS"
           link="/monitoring/health"
@@ -35,7 +37,7 @@ const MonitoringMenu = () => {
         />
       )}
 
-      {showMonitoring && (
+      {showMonitoring && showForwarder && (
         <MenuItem
           title="Retransmisión"
           link="/monitoring/forwarder"

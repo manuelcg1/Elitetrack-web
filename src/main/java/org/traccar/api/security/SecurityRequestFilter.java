@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.security.GeneralSecurityException;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 
 public class SecurityRequestFilter implements ContainerRequestFilter {
@@ -131,24 +132,94 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
     }
 
     private void checkMenuAccess(ContainerRequestContext requestContext, SecurityContext securityContext) {
-        Set<String> menuKeys = getMenuKeys(requestContext.getUriInfo().getPath(), requestContext.getMethod());
-        if (!menuKeys.isEmpty()) {
-            UserPrincipal principal = (UserPrincipal) securityContext.getUserPrincipal();
-            try {
-                if (isOwnUserEndpoint(requestContext, principal.getUserId())) {
-                    return;
-                }
-                User user = injector.getInstance(PermissionsService.class).getUser(principal.getUserId());
-                if (user != null && menuKeys.stream().anyMatch(user.getMenuKeys()::contains)) {
-                    return;
-                }
-            } catch (SecurityException | StorageException e) {
-                LOGGER.warn("Menu access denied for user {} on {} {} requiring {}",
-                        principal.getUserId(), requestContext.getMethod(),
-                        requestContext.getUriInfo().getPath(), menuKeys, e);
-            }
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+        String path = requestContext.getUriInfo().getPath();
+        String method = requestContext.getMethod();
+        Set<String> menuKeys = getMenuKeys(path, method);
+        List<String[]> editRules = "GET".equals(method) ? List.of() : getEditRules(path);
+        if (menuKeys.isEmpty() && editRules.isEmpty()) {
+            return;
         }
+        UserPrincipal principal = (UserPrincipal) securityContext.getUserPrincipal();
+        if (principal.getUserId() == ServiceAccountUser.ID) {
+            return;
+        }
+        try {
+            if (isOwnUserEndpoint(requestContext, principal.getUserId())) {
+                return;
+            }
+            User user = injector.getInstance(PermissionsService.class).getUser(principal.getUserId());
+            if (user != null
+                    && (menuKeys.isEmpty() || menuKeys.stream().anyMatch(user.getMenuKeys()::contains))
+                    && (editRules.isEmpty() || editRules.stream().anyMatch((rule) -> canEdit(user, rule)))) {
+                return;
+            }
+        } catch (SecurityException | StorageException e) {
+            LOGGER.warn("Menu access denied for user {} on {} {} requiring {}",
+                    principal.getUserId(), method, path, menuKeys, e);
+        }
+        throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+    }
+
+    /** Regla: módulo con nivel «Editar» y, si se indica, la pantalla habilitada. */
+    private static boolean canEdit(User user, String[] rule) {
+        return MenuKeys.canEdit(user.getMenuKeys(), user.getMenuAccess(), rule[0])
+                && (rule.length < 2 || user.getMenuKeys().contains(rule[1]));
+    }
+
+    private static String[] rule(String... keys) {
+        return keys;
+    }
+
+    private static List<String[]> rules(String[]... alternatives) {
+        return List.of(alternatives);
+    }
+
+    /** Alternativas que permiten modificar datos (POST, PUT, DELETE); basta con cumplir una. */
+    private List<String[]> getEditRules(String path) {
+        if (path.startsWith("roles")) {
+            return rules(rule(MenuKeys.ROLES));
+        }
+        if (path.equals("alerts/recipient-access")) {
+            return List.of();
+        }
+        if (path.startsWith("alerts")) {
+            return rules(rule(MenuKeys.ALERTS, MenuKeys.ALERTS + ".config"));
+        }
+        if (path.startsWith("alert-events")) {
+            return rules(rule(MenuKeys.ALERTS));
+        }
+        if (path.startsWith("geofences") || path.startsWith("geofenceFolders")) {
+            return rules(rule(MenuKeys.GEOFENCES), rule(MenuKeys.SETTINGS));
+        }
+        if (path.startsWith("forward")) {
+            return rules(rule(MenuKeys.MONITORING, MenuKeys.MONITORING + ".forwarder"), rule(MenuKeys.SETTINGS));
+        }
+        if (path.startsWith("health") || path.startsWith("gps-inventory")) {
+            return rules(rule(MenuKeys.MONITORING));
+        }
+        if (path.startsWith("devices")) {
+            return rules(rule(MenuKeys.VEHICLES), rule(MenuKeys.SETTINGS, MenuKeys.SETTINGS + ".devices"));
+        }
+        if (path.startsWith("groups")) {
+            return rules(rule(MenuKeys.VEHICLES), rule(MenuKeys.SETTINGS, MenuKeys.SETTINGS + ".groups"));
+        }
+        if (path.startsWith("commands/send")) {
+            return rules(rule(MenuKeys.VEHICLES), rule(MenuKeys.SETTINGS));
+        }
+        if (path.startsWith("permissions")) {
+            return rules(rule(MenuKeys.VEHICLES), rule(MenuKeys.GEOFENCES), rule(MenuKeys.SETTINGS));
+        }
+        String[][] settings = {
+            {"users", "users"}, {"drivers", "drivers"}, {"notifications", "notifications"},
+            {"calendars", "calendars"}, {"attributes", "attributes"}, {"maintenance", "maintenance"},
+            {"commands", "commands"},
+        };
+        for (String[] entry : settings) {
+            if (path.startsWith(entry[0])) {
+                return rules(rule(MenuKeys.SETTINGS, MenuKeys.SETTINGS + "." + entry[1]));
+            }
+        }
+        return List.of();
     }
 
     private boolean isOwnUserEndpoint(ContainerRequestContext requestContext, long userId) {

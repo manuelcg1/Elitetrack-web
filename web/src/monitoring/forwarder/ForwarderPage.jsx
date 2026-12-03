@@ -31,11 +31,13 @@ import MonitoringMenu from '../MonitoringMenu';
 import fetchOrThrow from '../../common/util/fetchOrThrow';
 import { formatTime } from '../../common/util/formatter';
 import ForwardServerDialog from './ForwardServerDialog';
-import { useManager } from '../../common/util/permissions';
+import { useManager, useMenuEdit } from '../../common/util/permissions';
 import { sutranDeliveryPresentation } from './sutranDeliveryPresentation';
 
 const ForwarderPage = () => {
-  const manager = useManager();
+  const monitoringEdit = useMenuEdit('monitoring');
+  const settingsEdit = useMenuEdit('settings');
+  const manager = useManager() && (monitoringEdit || settingsEdit);
   const devices = useSelector((state) => state.devices.items);
   const positions = useSelector((state) => state.session.positions);
 

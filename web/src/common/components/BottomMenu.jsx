@@ -21,6 +21,7 @@ import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import { sessionActions } from '../../store';
 import { useTranslation } from './LocalizationProvider';
 import { useMenuAccess, useRestriction } from '../util/permissions';
+import { firstMonitoringPath, firstReportPath } from '../util/screens';
 import { nativePostMessage } from './NativeInterface';
 
 const BottomMenu = () => {
@@ -113,11 +114,8 @@ const BottomMenu = () => {
           }
         }
 
-        if (id != null) {
-          navigate(`/reports/combined?deviceId=${id}`);
-        } else {
-          navigate('/reports/combined');
-        }
+        const reportPath = firstReportPath(user);
+        navigate(id != null ? `${reportPath}?deviceId=${id}` : reportPath);
         break;
       }
       case 'settings':
@@ -127,7 +125,7 @@ const BottomMenu = () => {
         setAnchorEl(event.currentTarget);
         break;
       case 'monitoring':
-        navigate(showMonitoring ? '/monitoring/health' : '/monitoring/alerts');
+        navigate(showMonitoring ? firstMonitoringPath(user) : '/monitoring/alerts');
         break;
       case 'logout':
         handleLogout();

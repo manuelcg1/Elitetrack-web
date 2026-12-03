@@ -30,6 +30,7 @@ import GeofenceDeleteDialog from './GeofenceDeleteDialog';
 
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { errorsActions, geofencesActions } from '../store';
+import { useGeofenceEdit } from '../common/util/permissions';
 
 const ROOT_PARENT_ID = 0;
 const INDENT_SIZE = 24;
@@ -153,6 +154,7 @@ const GeofenceTreeNode = ({
   searching = false,
 }) => {
   const navigate = useNavigate();
+  const canEdit = useGeofenceEdit();
   const [openState, setOpen] = useState(false);
   const open = searching || openState;
 
@@ -213,46 +215,48 @@ const GeofenceTreeNode = ({
             </Typography>
           </Box>
 
-          <Stack className="treeActions" direction="row" spacing={0.25} sx={treeActionSx}>
-            <Tooltip title="Crear subcarpeta">
-              <IconButton
-                size="small"
-                onClick={() => {
-                  setOpen(true);
-                  onCreateFolder(node.id);
-                }}
-                sx={treeIconButtonSx}
-              >
-                <CreateNewFolderIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
+          {canEdit && (
+            <Stack className="treeActions" direction="row" spacing={0.25} sx={treeActionSx}>
+              <Tooltip title="Crear subcarpeta">
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    setOpen(true);
+                    onCreateFolder(node.id);
+                  }}
+                  sx={treeIconButtonSx}
+                >
+                  <CreateNewFolderIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
 
-            <Tooltip title="Crear geocerca">
-              <IconButton
-                size="small"
-                onClick={() => onCreateGeofence(node.id)}
-                sx={treeIconButtonSx}
-              >
-                <AddIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
+              <Tooltip title="Crear geocerca">
+                <IconButton
+                  size="small"
+                  onClick={() => onCreateGeofence(node.id)}
+                  sx={treeIconButtonSx}
+                >
+                  <AddIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
 
-            <Tooltip title="Editar carpeta">
-              <IconButton size="small" onClick={() => onEditFolder(node)} sx={treeIconButtonSx}>
-                <EditIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
+              <Tooltip title="Editar carpeta">
+                <IconButton size="small" onClick={() => onEditFolder(node)} sx={treeIconButtonSx}>
+                  <EditIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
 
-            <Tooltip title="Eliminar carpeta">
-              <IconButton
-                size="small"
-                onClick={() => onDeleteFolder(node)}
-                sx={{ ...treeIconButtonSx, '&:hover': { color: 'error.main' } }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </Stack>
+              <Tooltip title="Eliminar carpeta">
+                <IconButton
+                  size="small"
+                  onClick={() => onDeleteFolder(node)}
+                  sx={{ ...treeIconButtonSx, '&:hover': { color: 'error.main' } }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          )}
         </Box>
       )}
 
@@ -313,38 +317,40 @@ const GeofenceTreeNode = ({
               </Typography>
             </Box>
 
-            <Stack className="treeActions" direction="row" spacing={0.25} sx={treeActionSx}>
-              {geofence.area?.startsWith('CIRCLE') && (
-                <Tooltip title="Editar centro y radio">
+            {canEdit && (
+              <Stack className="treeActions" direction="row" spacing={0.25} sx={treeActionSx}>
+                {geofence.area?.startsWith('CIRCLE') && (
+                  <Tooltip title="Editar centro y radio">
+                    <IconButton
+                      size="small"
+                      onClick={() => onEditCircle(geofence)}
+                      sx={treeIconButtonSx}
+                    >
+                      <RadioButtonUncheckedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                <Tooltip title="Editar geocerca">
                   <IconButton
                     size="small"
-                    onClick={() => onEditCircle(geofence)}
+                    onClick={() => navigate(`/settings/geofence/${geofence.id}`)}
                     sx={treeIconButtonSx}
                   >
-                    <RadioButtonUncheckedIcon fontSize="small" />
+                    <EditIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
-              )}
-              <Tooltip title="Editar geocerca">
-                <IconButton
-                  size="small"
-                  onClick={() => navigate(`/settings/geofence/${geofence.id}`)}
-                  sx={treeIconButtonSx}
-                >
-                  <EditIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
 
-              <Tooltip title="Eliminar geocerca">
-                <IconButton
-                  size="small"
-                  onClick={() => onDeleteGeofence(geofence)}
-                  sx={{ ...treeIconButtonSx, '&:hover': { color: 'error.main' } }}
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Stack>
+                <Tooltip title="Eliminar geocerca">
+                  <IconButton
+                    size="small"
+                    onClick={() => onDeleteGeofence(geofence)}
+                    sx={{ ...treeIconButtonSx, '&:hover': { color: 'error.main' } }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            )}
           </Box>
         ))}
       </Collapse>
@@ -354,6 +360,7 @@ const GeofenceTreeNode = ({
 
 const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
   const dispatch = useDispatch();
+  const canEdit = useGeofenceEdit();
   const navigate = useNavigate();
 
   const geofences = useSelector((state) => state.geofences.items);
@@ -573,25 +580,29 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
           Carpetas
         </Typography>
 
-        <Tooltip title="Crear carpeta">
-          <IconButton
-            size="small"
-            onClick={() => handleCreateFolder(ROOT_PARENT_ID)}
-            sx={treeIconButtonSx}
-          >
-            <CreateNewFolderIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        {canEdit && (
+          <>
+            <Tooltip title="Crear carpeta">
+              <IconButton
+                size="small"
+                onClick={() => handleCreateFolder(ROOT_PARENT_ID)}
+                sx={treeIconButtonSx}
+              >
+                <CreateNewFolderIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
 
-        <Tooltip title="Crear geocerca sin carpeta">
-          <IconButton
-            size="small"
-            onClick={() => handleCreateGeofence(ROOT_PARENT_ID)}
-            sx={treeIconButtonSx}
-          >
-            <AddIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+            <Tooltip title="Crear geocerca sin carpeta">
+              <IconButton
+                size="small"
+                onClick={() => handleCreateGeofence(ROOT_PARENT_ID)}
+                sx={treeIconButtonSx}
+              >
+                <AddIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </>
+        )}
       </Box>
 
       <GeofenceTreeNode

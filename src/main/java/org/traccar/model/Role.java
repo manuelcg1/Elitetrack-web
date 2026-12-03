@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import org.traccar.storage.QueryIgnore;
 import org.traccar.storage.StorageName;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 @StorageName("tc_roles")
@@ -18,6 +20,18 @@ public class Role extends BaseModel {
     private Set<String> menuKeys = new LinkedHashSet<>();
 
     private int userCount;
+
+    private Map<String, String> access = new LinkedHashMap<>();
+
+    @QueryIgnore
+    public Map<String, String> getAccess() {
+        return access;
+    }
+
+    @QueryIgnore
+    public void setAccess(Map<String, String> access) {
+        this.access = access != null ? new LinkedHashMap<>(access) : new LinkedHashMap<>();
+    }
 
     public String getName() {
         return name;

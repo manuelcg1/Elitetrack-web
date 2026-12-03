@@ -26,6 +26,7 @@ import { useColorMode } from '../AppThemeProvider';
 import { nativePostMessage } from '../common/components/NativeInterface';
 import logoMenuLateral from '../resources/images/logo-menu-lateral.svg';
 import { useMenuAccess } from '../common/util/permissions';
+import { firstMonitoringPath, firstReportPath } from '../common/util/screens';
 
 const useStyles = makeStyles()((theme, { collapsed }) => ({
   root: {
@@ -345,7 +346,7 @@ const MainNavigation = ({
           item({
             label: 'Reportes',
             icon: <DescriptionIcon fontSize="small" />,
-            path: '/reports/combined',
+            path: firstReportPath(user),
             selectedPath: '/reports',
           })}
         {showAlerts &&
@@ -358,7 +359,7 @@ const MainNavigation = ({
           item({
             label: 'Monitoreo',
             icon: <NotificationsActiveIcon fontSize="small" />,
-            path: '/monitoring/health',
+            path: firstMonitoringPath(user),
           })}
         {(showSettings || showRoles) && section('Administración')}
         {showSettings &&

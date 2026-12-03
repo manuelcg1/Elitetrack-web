@@ -100,12 +100,15 @@ const PageLoader = () => (
   </Box>
 );
 
+const canEditMenu = (user, hasMenu, key) => hasMenu(key) && user.menuAccess?.[key] !== 'view';
+
 // Páginas de Ajustes que también se abren desde otros módulos o desde «Cuenta».
 const allowSettings = (pathname, user, hasMenu) =>
   pathname === `/settings/user/${user.id}` ||
   pathname.startsWith('/settings/preferences') ||
-  (hasMenu('geofences') && /^\/settings\/geofence(\/|$)/.test(pathname)) ||
-  (hasMenu('vehicles') && /^\/settings\/(device|group|accumulators|command)(\/|$)/.test(pathname));
+  (canEditMenu(user, hasMenu, 'geofences') && /^\/settings\/geofence(\/|$)/.test(pathname)) ||
+  (canEditMenu(user, hasMenu, 'vehicles') &&
+    /^\/settings\/(device|group|accumulators|command)(\/|$)/.test(pathname));
 
 const Navigation = () => {
   const dispatch = useDispatch();
