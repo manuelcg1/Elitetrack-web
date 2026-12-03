@@ -635,6 +635,8 @@
   "reportEvents": "Eventos",
   "reportTrips": "Viajes",
   "reportStops": "Paradas",
+  "reportStopsShowAll": "Mostrar todas las paradas",
+  "reportStoppedTime": "Tiempo detenido",
   "reportSummary": "Resumen",
   "reportDaily": "Resumen diario",
   "reportChart": "Gráfica",

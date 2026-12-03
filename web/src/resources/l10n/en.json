@@ -635,6 +635,8 @@
   "reportEvents": "Events",
   "reportTrips": "Trips",
   "reportStops": "Stops",
+  "reportStopsShowAll": "Show all stops",
+  "reportStoppedTime": "Stopped time",
   "reportSummary": "Summary",
   "reportDaily": "Daily Summary",
   "reportChart": "Chart",

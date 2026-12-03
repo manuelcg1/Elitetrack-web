@@ -2,18 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useTheme } from '@mui/material/styles';
-import {
-  Box,
-  Chip,
-  IconButton,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
+import { Chip, IconButton, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
 import LocationSearchingIcon from '@mui/icons-material/LocationSearching';
 import { formatDistance, formatNumericHours, formatTime } from '../common/util/formatter';
@@ -80,18 +69,6 @@ const GeofenceReportPage = () => {
 
   const geofenceName = (item) =>
     item.geofenceName || geofenceNames[item.geofenceId] || `#${item.geofenceId}`;
-
-  // Resumen por geocerca: cantidad de visitas y tiempo total dentro.
-  const summary = useMemo(() => {
-    const result = new Map();
-    items.forEach((item) => {
-      const entry = result.get(item.geofenceId) || { item, count: 0, duration: 0 };
-      entry.count += 1;
-      entry.duration += itemDuration(item);
-      result.set(item.geofenceId, entry);
-    });
-    return [...result.values()];
-  }, [items]);
 
   useEffectAsync(async () => {
     setRoute(null);
@@ -244,24 +221,6 @@ const GeofenceReportPage = () => {
                   />
                 </ReportFilter>
               </div>
-              {!loading && summary.length > 0 && (
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, px: 2, pb: 2 }}>
-                  {summary.map(({ item, count, duration }) => (
-                    <Paper
-                      key={item.geofenceId}
-                      variant="outlined"
-                      sx={{ flex: '1 1 180px', px: 1.5, py: 1, borderRadius: 3 }}
-                    >
-                      <Typography variant="subtitle2" noWrap>
-                        {geofenceName(item)}
-                      </Typography>
-                      <Typography variant="caption" color="textSecondary">
-                        {`${t('reportGeofenceVisits')}: ${count} · ${formatNumericHours(duration, t)}`}
-                      </Typography>
-                    </Paper>
-                  ))}
-                </Box>
-              )}
               <Table className={classes.compactTable}>
                 <TableHead>
                   <TableRow>
