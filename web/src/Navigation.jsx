@@ -7,6 +7,7 @@ import { devicesActions } from './store';
 import { generateLoginToken } from './common/components/NativeInterface';
 import { useLocalization } from './common/components/LocalizationProvider';
 import fetchOrThrow from './common/util/fetchOrThrow';
+import MenuRoute from './common/components/MenuRoute';
 
 // ── Carga inmediata — rutas críticas del flujo inicial ────────────────────────
 import LoginPage from './login/LoginPage';
@@ -99,6 +100,13 @@ const PageLoader = () => (
   </Box>
 );
 
+// Páginas de Ajustes que también se abren desde otros módulos o desde «Cuenta».
+const allowSettings = (pathname, user, hasMenu) =>
+  pathname === `/settings/user/${user.id}` ||
+  pathname.startsWith('/settings/preferences') ||
+  (hasMenu('geofences') && /^\/settings\/geofence(\/|$)/.test(pathname)) ||
+  (hasMenu('vehicles') && /^\/settings\/(device|group|accumulators|command)(\/|$)/.test(pathname));
+
 const Navigation = () => {
   const dispatch = useDispatch();
   const { setLocalLanguage } = useLocalization();
@@ -158,22 +166,28 @@ const Navigation = () => {
           <Route path="event/:id" element={<EventPage />} />
           <Route path="alert-event/:id" element={<EventPage alert />} />
           <Route path="replay" element={<ReplayPage />} />
-          <Route path="geofences" element={<GeofencesPage />} />
-          <Route path="monitoring/health" element={<MonitoringHealthPage />} />
-          <Route path="monitoring/mantenimiento" element={<MonitoringMantenimientoPage />} />
-          <Route path="monitoring/gps-inventory" element={<GpsInventoryPage />} />
-          <Route
-            path="monitoring/gps-inventory/:id/history"
-            element={<GpsInventoryHistoryPage />}
-          />
-          <Route path="monitoring/alerts" element={<MonitoringAlertsPage />} />
-          <Route path="monitoring/forwarder" element={<ForwarderPage />} />
-          <Route path="roles">
+          <Route element={<MenuRoute keys={['geofences']} />}>
+            <Route path="geofences" element={<GeofencesPage />} />
+          </Route>
+          <Route element={<MenuRoute keys={['monitoring']} />}>
+            <Route path="monitoring/health" element={<MonitoringHealthPage />} />
+            <Route path="monitoring/mantenimiento" element={<MonitoringMantenimientoPage />} />
+            <Route path="monitoring/gps-inventory" element={<GpsInventoryPage />} />
+            <Route
+              path="monitoring/gps-inventory/:id/history"
+              element={<GpsInventoryHistoryPage />}
+            />
+            <Route path="monitoring/forwarder" element={<ForwarderPage />} />
+          </Route>
+          <Route element={<MenuRoute keys={['alerts']} />}>
+            <Route path="monitoring/alerts" element={<MonitoringAlertsPage />} />
+          </Route>
+          <Route path="roles" element={<MenuRoute keys={['roles']} />}>
             <Route index element={<Navigate to="rol" replace />} />
             <Route path="rol" element={<RolesPage />} />
           </Route>
 
-          <Route path="settings">
+          <Route path="settings" element={<MenuRoute keys={['settings']} allow={allowSettings} />}>
             <Route path=":type/:id/share" element={<SharePage />} />
             <Route path="accumulators/:deviceId" element={<AccumulatorsPage />} />
             <Route path="announcement" element={<AnnouncementPage />} />
@@ -218,7 +232,7 @@ const Navigation = () => {
             <Route path="user" element={<UserPage />} />
           </Route>
 
-          <Route path="reports">
+          <Route path="reports" element={<MenuRoute keys={['reports']} />}>
             <Route path="combined" element={<CombinedReportPage />} />
             <Route path="chart" element={<ChartReportPage />} />
             <Route path="events" element={<EventReportPage />} />

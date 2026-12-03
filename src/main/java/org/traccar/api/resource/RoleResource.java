@@ -2,6 +2,7 @@ package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.MenuKeys;
+import org.traccar.model.ManagedUser;
 import org.traccar.model.Role;
 import org.traccar.model.RoleMenu;
 import org.traccar.model.User;
@@ -25,6 +26,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Path("roles")
 @Produces(MediaType.APPLICATION_JSON)
@@ -48,6 +50,18 @@ public class RoleResource extends BaseResource {
     public List<Map<String, String>> getMenus() throws StorageException {
         permissionsService.checkMenuAccess(getUserId(), MenuKeys.ROLES);
         return MenuKeys.DEFINITIONS;
+    }
+
+    @Path("users")
+    @GET
+    public List<User> getUsers() throws StorageException {
+        permissionsService.checkMenuAccess(getUserId(), MenuKeys.ROLES);
+        Condition condition = permissionsService.notAdmin(getUserId())
+                ? new Condition.Permission(User.class, getUserId(), ManagedUser.class).excludeGroups()
+                : null;
+        return storage.getObjects(User.class, new Request(
+                new Columns.Include("id", "name", "email", "roleId", "administrator", "disabled"),
+                condition, new Order("name")));
     }
 
     @Path("assign")
@@ -96,7 +110,7 @@ public class RoleResource extends BaseResource {
     @POST
     public Response add(Role role) throws StorageException {
         permissionsService.checkMenuAccess(getUserId(), MenuKeys.ROLES);
-        validate(role);
+        validate(role, 0);
         role.setId(storage.addObject(role, new Request(new Columns.Exclude("id"))));
         saveMenus(role);
         return Response.ok(getSingle(role.getId())).build();
@@ -106,7 +120,19 @@ public class RoleResource extends BaseResource {
     @PUT
     public Response update(@PathParam("id") long id, Role role) throws StorageException {
         permissionsService.checkMenuAccess(getUserId(), MenuKeys.ROLES);
-        validate(role);
+        Role existing = storage.getObject(Role.class, new Request(
+                new Columns.All(), new Condition.Equals("id", id)));
+        if (existing == null) {
+            throw new WebApplicationException(Response.Status.NOT_FOUND);
+        }
+        validate(role, id);
+        if (existing.isSystem() && !Objects.equals(existing.getName(), role.getName())) {
+            throw new WebApplicationException("System role cannot be renamed", Response.Status.BAD_REQUEST);
+        }
+        if (Role.SUPER_ADMIN_NAME.equals(existing.getName())) {
+            // Siempre debe quedar al menos un rol capaz de administrar roles.
+            role.getMenuKeys().add(MenuKeys.ROLES);
+        }
         role.setId(id);
         storage.updateObject(role, new Request(
                 new Columns.Exclude("id"),
@@ -119,6 +145,11 @@ public class RoleResource extends BaseResource {
     @DELETE
     public Response remove(@PathParam("id") long id) throws StorageException {
         permissionsService.checkMenuAccess(getUserId(), MenuKeys.ROLES);
+        Role existing = storage.getObject(Role.class, new Request(
+                new Columns.Include("id", "name"), new Condition.Equals("id", id)));
+        if (existing != null && existing.isSystem()) {
+            throw new WebApplicationException("System role cannot be deleted", Response.Status.CONFLICT);
+        }
         List<User> users = storage.getObjects(User.class, new Request(
                 new Columns.Include("id"), new Condition.Equals("roleId", id)));
         if (!users.isEmpty()) {
@@ -128,7 +159,7 @@ public class RoleResource extends BaseResource {
         return Response.noContent().build();
     }
 
-    private void validate(Role role) {
+    private void validate(Role role, long id) throws StorageException {
         if (role == null) {
             throw new BadRequestException("Role payload is required");
         }
@@ -136,6 +167,12 @@ public class RoleResource extends BaseResource {
             throw new WebApplicationException("Role name is required", Response.Status.BAD_REQUEST);
         }
         role.setName(role.getName().trim());
+        boolean duplicated = storage.getObjects(Role.class, new Request(new Columns.Include("id", "name")))
+                .stream()
+                .anyMatch((other) -> other.getId() != id && other.getName().equalsIgnoreCase(role.getName()));
+        if (duplicated) {
+            throw new WebApplicationException("Role name already exists", Response.Status.CONFLICT);
+        }
         if (role.getMenuKeys() == null) {
             throw new BadRequestException("Role menus are required");
         }

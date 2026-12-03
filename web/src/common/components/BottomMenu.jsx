@@ -35,6 +35,7 @@ const BottomMenu = () => {
   const showReports = useMenuAccess('reports');
   const showSettings = useMenuAccess('settings');
   const showMonitoring = useMenuAccess('monitoring');
+  const showAlerts = useMenuAccess('alerts');
   const devices = useSelector((state) => state.devices.items);
   const user = useSelector((state) => state.session.user);
   const socket = useSelector((state) => state.session.socket);
@@ -126,7 +127,7 @@ const BottomMenu = () => {
         setAnchorEl(event.currentTarget);
         break;
       case 'monitoring':
-        navigate('/monitoring/health');
+        navigate(showMonitoring ? '/monitoring/health' : '/monitoring/alerts');
         break;
       case 'logout':
         handleLogout();
@@ -180,7 +181,7 @@ const BottomMenu = () => {
           />
         )}
 
-        {showMonitoring && (
+        {(showMonitoring || showAlerts) && (
           <BottomNavigationAction
             label="Monitoreo"
             icon={<MonitorHeartIcon />}

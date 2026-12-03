@@ -29,6 +29,7 @@ import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Device;
 import org.traccar.model.ManagedUser;
 import org.traccar.model.Permission;
+import org.traccar.model.Role;
 import org.traccar.model.User;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -124,6 +125,15 @@ public class UserResource extends BaseObjectResource<User> {
                     throw new SecurityException("One-time password key is required");
                 }
                 UserUtil.setUserDefaults(entity, config);
+            }
+        }
+
+        if (entity.getRoleId() <= 0 && !entity.getAdministrator()) {
+            // Sin rol el usuario no vería ningún módulo: se le asigna el rol por defecto.
+            Role defaultRole = storage.getObject(Role.class, new Request(
+                    new Columns.Include("id"), new Condition.Equals("name", Role.DEFAULT_NAME)));
+            if (defaultRole != null) {
+                entity.setRoleId(defaultRole.getId());
             }
         }
 

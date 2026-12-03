@@ -1,5 +1,6 @@
 package org.traccar.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.traccar.storage.QueryIgnore;
 import org.traccar.storage.StorageName;
 
@@ -8,6 +9,9 @@ import java.util.Set;
 
 @StorageName("tc_roles")
 public class Role extends BaseModel {
+
+    public static final String SUPER_ADMIN_NAME = "Super administrador";
+    public static final String DEFAULT_NAME = "Sin asignar";
 
     private String name;
 
@@ -41,6 +45,16 @@ public class Role extends BaseModel {
     @QueryIgnore
     public void setUserCount(int userCount) {
         this.userCount = userCount;
+    }
+
+    @QueryIgnore
+    @JsonProperty(value = "system", access = JsonProperty.Access.READ_ONLY)
+    public boolean isSystem() {
+        return isSystemName(name);
+    }
+
+    public static boolean isSystemName(String name) {
+        return SUPER_ADMIN_NAME.equals(name) || DEFAULT_NAME.equals(name);
     }
 
 }

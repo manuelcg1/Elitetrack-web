@@ -1,447 +1,866 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
-  Checkbox,
-  Container,
+  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   IconButton,
+  InputAdornment,
+  ListItemIcon,
+  Menu,
+  MenuItem,
   Paper,
   Snackbar,
   Stack,
+  Switch,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
-import CloseIcon from '@mui/icons-material/Close';
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import DirectionsCarOutlinedIcon from '@mui/icons-material/DirectionsCarOutlined';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
-import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
+import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
-import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
+import SearchIcon from '@mui/icons-material/Search';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { useCatch, useEffectAsync } from '../reactHelper';
 import PageLayout from '../common/components/PageLayout';
+import EmptyState from '../common/components/EmptyState';
+import PersonCell from '../common/components/PersonCell';
 import fetchOrThrow from '../common/util/fetchOrThrow';
+import { sessionActions } from '../store';
 import RolesMenu from './components/RolesMenu';
 
-const emptyRole = { name: '', menuKeys: [] };
+const menuGroups = [
+  { title: 'Operación', keys: ['map', 'vehicles', 'geofences'] },
+  { title: 'Análisis', keys: ['reports', 'alerts', 'monitoring'] },
+  { title: 'Administración', keys: ['settings', 'roles'] },
+];
 
 const menuIcons = {
+  map: MapOutlinedIcon,
   vehicles: DirectionsCarOutlinedIcon,
   geofences: PlaceOutlinedIcon,
-  map: MapOutlinedIcon,
   reports: DescriptionOutlinedIcon,
-  settings: SettingsOutlinedIcon,
   alerts: WarningAmberOutlinedIcon,
-  monitoring: NotificationsNoneOutlinedIcon,
+  monitoring: MonitorHeartOutlinedIcon,
+  settings: SettingsOutlinedIcon,
+  roles: AdminPanelSettingsOutlinedIcon,
 };
 
-const RoleBadge = ({ children, color = 'primary.main', textColor = 'primary.contrastText' }) => (
+const superAdminName = 'Super administrador';
+
+const plural = (count, singular, pluralWord) => `${count} ${count === 1 ? singular : pluralWord}`;
+
+const sameKeys = (first = [], second = []) =>
+  first.length === second.length && first.every((key) => second.includes(key));
+
+const RoleIcon = ({ active, size = 34 }) => (
   <Box
-    component="span"
-    sx={{
-      px: 0.75,
-      py: 0.25,
-      borderRadius: 10,
-      bgcolor: color,
-      color: textColor,
-      fontSize: 11,
-      fontWeight: 800,
-      lineHeight: 1,
-      whiteSpace: 'nowrap',
-    }}
+    sx={(theme) => ({
+      width: size,
+      height: size,
+      borderRadius: size > 40 ? '12px' : '9px',
+      display: 'grid',
+      placeItems: 'center',
+      flex: 'none',
+      color: active ? 'primary.main' : 'text.secondary',
+      bgcolor: active ? alpha(theme.palette.primary.main, 0.12) : 'action.hover',
+    })}
   >
-    {children}
+    <ShieldOutlinedIcon sx={{ fontSize: size > 40 ? 22 : 18 }} />
   </Box>
 );
 
-const MenuIcon = ({ menuKey }) => {
-  const Icon = menuIcons[menuKey] || SecurityOutlinedIcon;
-  return <Icon sx={{ width: 16, height: 16, color: 'text.secondary' }} />;
-};
-
-const menuGridSx = {
-  display: 'grid',
-  gridTemplateColumns: {
-    xs: '1fr',
-    sm: 'repeat(2, minmax(180px, 1fr))',
-    lg: 'repeat(3, minmax(180px, 1fr))',
-  },
-  columnGap: 4,
-  rowGap: 1.25,
-};
-
-const checkboxSx = {
-  p: 0,
-  mr: 1.2,
-};
-
-const roleNameFieldSx = {
-  flex: 1,
-  minWidth: 0,
-  '& .MuiInputBase-root': {
-    fontWeight: 800,
-    fontSize: 16,
-  },
-  '& .MuiInputBase-input': {
-    p: 0,
-  },
-};
-
-const MenuCheckbox = ({ menu, checked, onChange }) => (
-  <Stack direction="row" alignItems="center" sx={{ minHeight: 24 }}>
-    <Checkbox size="small" checked={checked} onChange={onChange} sx={checkboxSx} />
-    <Stack direction="row" alignItems="center" spacing={1}>
-      <MenuIcon menuKey={menu.key} />
-      <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{menu.name}</Typography>
-    </Stack>
-  </Stack>
+const SystemTag = () => (
+  <Box
+    component="span"
+    sx={{
+      ml: 0.75,
+      px: 0.875,
+      borderRadius: 999,
+      border: '1px solid',
+      borderColor: 'divider',
+      color: 'text.secondary',
+      fontSize: 10.5,
+      fontWeight: 600,
+      letterSpacing: '.03em',
+      textTransform: 'uppercase',
+      verticalAlign: 1,
+    }}
+  >
+    Sistema
+  </Box>
 );
 
 const RolesPage = () => {
+  const dispatch = useDispatch();
+  const currentUser = useSelector((state) => state.session.user);
   const [roles, setRoles] = useState([]);
   const [menus, setMenus] = useState([]);
-  const [expandedRoleId, setExpandedRoleId] = useState(null);
-  const [draftRole, setDraftRole] = useState(null);
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [createRole, setCreateRole] = useState(emptyRole);
-  const [newRoleId, setNewRoleId] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [tab, setTab] = useState('permissions');
+  const [search, setSearch] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const [actionsAnchor, setActionsAnchor] = useState(null);
+  const [pendingSelect, setPendingSelect] = useState(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState('');
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignUsers, setAssignUsers] = useState([]);
+  const [moveAnchor, setMoveAnchor] = useState(null);
 
-  const loadData = async () => {
-    const [rolesResponse, menusResponse] = await Promise.all([
+  const menuNames = useMemo(
+    () => Object.fromEntries(menus.map((menu) => [menu.key, menu.name])),
+    [menus],
+  );
+  const selectedRole = roles.find((role) => role.id === selectedId) || null;
+  const dirty =
+    !!selectedRole &&
+    !!draft &&
+    (draft.name !== selectedRole.name || !sameKeys(draft.menuKeys, selectedRole.menuKeys));
+
+  const refreshSession = async () => {
+    const response = await fetch('/api/session');
+    if (response.ok) {
+      dispatch(sessionActions.updateUser(await response.json()));
+    }
+  };
+
+  const loadData = async (nextSelectedId) => {
+    const [rolesResponse, menusResponse, usersResponse] = await Promise.all([
       fetchOrThrow('/api/roles'),
       fetchOrThrow('/api/roles/menus'),
+      fetchOrThrow('/api/roles/users'),
     ]);
-    setRoles(await rolesResponse.json());
+    const nextRoles = await rolesResponse.json();
+    setRoles(nextRoles);
     setMenus(await menusResponse.json());
+    setUsers(await usersResponse.json());
+    const target =
+      nextRoles.find((role) => role.id === (nextSelectedId ?? selectedId)) || nextRoles[0];
+    setSelectedId(target?.id ?? null);
+    setDraft(target ? { name: target.name, menuKeys: [...target.menuKeys] } : null);
   };
 
   useEffectAsync(async () => {
     await loadData();
   }, []);
 
-  const displayMenus = menus.filter((menu) => menu.key !== 'roles');
-  const displayMenuKeys = displayMenus.map((menu) => menu.key);
-
-  const countVisibleMenus = (menuKeys = []) =>
-    menuKeys.filter((menuKey) => displayMenuKeys.includes(menuKey)).length;
-
-  const formatUsers = (count = 0) => `${count} ${count === 1 ? 'usuario' : 'usuarios'}`;
-
-  const openCreateDialog = () => {
-    setCreateRole({ ...emptyRole, menuKeys: [] });
-    setCreateDialogOpen(true);
-  };
-
-  const toggleExpanded = (role) => {
-    if (expandedRoleId === role.id) {
-      setExpandedRoleId(null);
-      setDraftRole(null);
-    } else {
-      setExpandedRoleId(role.id);
-      setDraftRole({ ...role, menuKeys: [...(role.menuKeys || [])] });
+  const selectRole = (role, force = false) => {
+    if (!force && dirty && role.id !== selectedId) {
+      setPendingSelect(role);
+      return;
     }
+    setSelectedId(role.id);
+    setDraft({ name: role.name, menuKeys: [...role.menuKeys] });
+    setUserSearch('');
   };
 
-  const toggleDraftMenu = (key) => {
-    const existingKeys = draftRole.menuKeys || [];
-    const hiddenKeys = existingKeys.filter((menuKey) => !displayMenuKeys.includes(menuKey));
-    const visibleKeys = existingKeys.filter((menuKey) => displayMenuKeys.includes(menuKey));
-    const nextVisibleKeys = visibleKeys.includes(key)
-      ? visibleKeys.filter((menuKey) => menuKey !== key)
-      : [...visibleKeys, key];
-    setDraftRole({ ...draftRole, menuKeys: [...hiddenKeys, ...nextVisibleKeys] });
+  const toggleMenu = (key) => {
+    setDraft((current) => ({
+      ...current,
+      menuKeys: current.menuKeys.includes(key)
+        ? current.menuKeys.filter((menuKey) => menuKey !== key)
+        : [...current.menuKeys, key],
+    }));
   };
 
-  const toggleCreateMenu = (key) => {
-    const menuKeys = createRole.menuKeys.includes(key)
-      ? createRole.menuKeys.filter((menuKey) => menuKey !== key)
-      : [...createRole.menuKeys, key];
-    setCreateRole({ ...createRole, menuKeys });
+  const toggleGroup = (keys, allOn) => {
+    setDraft((current) => ({
+      ...current,
+      menuKeys: allOn
+        ? current.menuKeys.filter(
+            (key) =>
+              !keys.includes(key) || (key === 'roles' && selectedRole?.name === superAdminName),
+          )
+        : [...new Set([...current.menuKeys, ...keys])],
+    }));
   };
 
-  const handleCreate = useCatch(async () => {
-    const response = await fetchOrThrow('/api/roles', {
-      method: 'POST',
+  const sendRole = async (url, method, body) => {
+    const response = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(createRole),
+      body: JSON.stringify(body),
     });
-    const savedRole = await response.json();
-    setCreateDialogOpen(false);
-    setNewRoleId(savedRole.id);
-    setExpandedRoleId(savedRole.id);
-    setDraftRole({ ...savedRole, menuKeys: [...(savedRole.menuKeys || [])] });
-    setMessage({ text: 'Rol creado correctamente', severity: 'success' });
-    await loadData();
+    if (response.status === 409 || response.status === 400) {
+      setMessage({
+        severity: 'warning',
+        // 409: nombre repetido. 400: datos inválidos o rol de sistema renombrado.
+        text:
+          response.status === 409 ? 'Ya existe un rol con ese nombre' : 'No se pudo guardar el rol',
+      });
+      return null;
+    }
+    if (!response.ok) {
+      throw Error(await response.text());
+    }
+    return response.json();
+  };
+
+  const handleSave = useCatch(async () => {
+    setSaving(true);
+    try {
+      const saved = await sendRole(`/api/roles/${selectedId}`, 'PUT', {
+        name: draft.name.trim(),
+        menuKeys: draft.menuKeys,
+      });
+      if (saved) {
+        setMessage({ severity: 'success', text: 'Rol guardado' });
+        await loadData(saved.id);
+        if (currentUser?.roleId === saved.id) {
+          await refreshSession();
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
   });
 
-  const handleSaveDraft = useCatch(async () => {
-    const response = await fetchOrThrow(`/api/roles/${draftRole.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(draftRole),
-    });
-    const savedRole = await response.json();
-    setDraftRole({ ...savedRole, menuKeys: [...(savedRole.menuKeys || [])] });
-    setMessage({ text: 'Rol guardado correctamente', severity: 'success' });
-    await loadData();
+  const handleCreate = useCatch(async (name, menuKeys = []) => {
+    const saved = await sendRole('/api/roles', 'POST', { name: name.trim(), menuKeys });
+    if (saved) {
+      setCreateOpen(false);
+      setMessage({ severity: 'success', text: 'Rol creado' });
+      setTab('permissions');
+      await loadData(saved.id);
+    }
   });
 
-  const handleDelete = useCatch(async (role) => {
-    const response = await fetch(`/api/roles/${role.id}`, { method: 'DELETE' });
+  const handleDuplicate = () => {
+    setActionsAnchor(null);
+    let name = `${selectedRole.name} (copia)`;
+    for (let index = 2; roles.some((role) => role.name === name); index += 1) {
+      name = `${selectedRole.name} (copia ${index})`;
+    }
+    handleCreate(name, draft.menuKeys);
+  };
+
+  const handleDelete = useCatch(async () => {
+    const response = await fetch(`/api/roles/${selectedId}`, { method: 'DELETE' });
+    setDeleteOpen(false);
     if (response.status === 409) {
       setMessage({
-        text: 'No se puede eliminar: el rol tiene usuarios asignados',
         severity: 'warning',
+        text: selectedRole?.system
+          ? 'Los roles de sistema no se pueden eliminar'
+          : 'El rol tiene usuarios asignados',
       });
     } else if (response.ok) {
-      if (expandedRoleId === role.id) {
-        setExpandedRoleId(null);
-        setDraftRole(null);
-      }
-      setMessage({ text: 'Rol eliminado correctamente', severity: 'success' });
-      await loadData();
+      setMessage({ severity: 'success', text: 'Rol eliminado' });
+      setSelectedId(null);
+      await loadData(-1);
     } else {
       throw Error(await response.text());
     }
   });
 
-  return (
-    <PageLayout menu={<RolesMenu />} breadcrumbs={['Roles', 'Rol']}>
-      <Container maxWidth={false} sx={{ width: '100%', maxWidth: 'none', p: 2, m: 0 }}>
-        <Paper variant="outlined" sx={{ width: '100%', borderRadius: 1, p: 2 }}>
-          <Stack
-            direction="row"
-            alignItems="flex-start"
-            justifyContent="space-between"
-            spacing={2}
-            sx={{ mb: 2 }}
-          >
-            <Stack direction="row" spacing={1.25}>
-              <SecurityOutlinedIcon sx={{ color: 'text.secondary', mt: 0.25 }} />
-              <Box>
-                <Typography sx={{ fontWeight: 800, fontSize: 18, lineHeight: 1.2 }}>
-                  Roles y menus
-                </Typography>
-                <Typography color="text.secondary" sx={{ fontWeight: 700, fontSize: 13, mt: 1 }}>
-                  {roles.length} roles configurados
-                </Typography>
-              </Box>
-            </Stack>
-            <Button
-              variant="outlined"
-              startIcon={<AddIcon />}
-              onClick={openCreateDialog}
-              sx={{ borderRadius: 1, fontWeight: 800, textTransform: 'none' }}
-            >
-              Nuevo rol
-            </Button>
-          </Stack>
+  const assignRole = async (userIds, roleId) => {
+    await Promise.all(
+      userIds.map((userId) =>
+        fetchOrThrow('/api/roles/assign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, roleId }),
+        }),
+      ),
+    );
+    await loadData(selectedId);
+    if (userIds.includes(currentUser?.id)) {
+      await refreshSession();
+    }
+  };
 
-          <Stack spacing={1}>
-            {roles.map((role) => {
-              const expanded = expandedRoleId === role.id && draftRole;
-              const activeRole = expanded ? draftRole : role;
+  const handleAssign = useCatch(async () => {
+    await assignRole(
+      assignUsers.map((user) => user.id),
+      selectedId,
+    );
+    setMessage({
+      severity: 'success',
+      text: `${plural(assignUsers.length, 'usuario asignado', 'usuarios asignados')}`,
+    });
+    setAssignOpen(false);
+    setAssignUsers([]);
+  });
+
+  const handleMove = useCatch(async (role) => {
+    const { user } = moveAnchor;
+    setMoveAnchor(null);
+    await assignRole([user.id], role.id);
+    setMessage({ severity: 'success', text: `${user.name} ahora es «${role.name}»` });
+  });
+
+  const filteredRoles = roles.filter((role) =>
+    role.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const roleUsers = users.filter((user) => user.roleId === selectedId);
+  const visibleRoleUsers = roleUsers.filter((user) =>
+    `${user.name} ${user.email}`.toLowerCase().includes(userSearch.trim().toLowerCase()),
+  );
+  const roleName = (roleId) => roles.find((role) => role.id === roleId)?.name || 'Sin rol';
+  const assignableUsers = users
+    .filter((user) => user.roleId !== selectedId)
+    .sort((first, second) => roleName(first.roleId).localeCompare(roleName(second.roleId)));
+  const isSuperAdmin = selectedRole?.name === superAdminName;
+  const totalMenus = menuGroups.reduce((total, group) => total + group.keys.length, 0);
+
+  const renderRoleList = () => (
+    <Paper
+      elevation={0}
+      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px', overflow: 'hidden' }}
+    >
+      <Box sx={{ p: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Buscar rol"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+      </Box>
+      {filteredRoles.map((role) => {
+        const active = role.id === selectedId;
+        return (
+          <ButtonBase
+            key={role.id}
+            onClick={() => selectRole(role)}
+            sx={(theme) => ({
+              position: 'relative',
+              display: 'flex',
+              width: '100%',
+              justifyContent: 'flex-start',
+              gap: 1.25,
+              px: 1.75,
+              py: 1.5,
+              textAlign: 'left',
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              '&:last-of-type': { borderBottom: 0 },
+              bgcolor: active ? alpha(theme.palette.primary.main, 0.08) : 'transparent',
+              '&:hover': {
+                bgcolor: active ? alpha(theme.palette.primary.main, 0.1) : 'action.hover',
+              },
+              '&::before': active
+                ? {
+                    content: '""',
+                    position: 'absolute',
+                    left: 0,
+                    top: 8,
+                    bottom: 8,
+                    width: 3,
+                    borderRadius: '0 3px 3px 0',
+                    bgcolor: 'primary.main',
+                  }
+                : {},
+            })}
+          >
+            <RoleIcon active={active} />
+            <Box sx={{ minWidth: 0 }}>
+              <Typography noWrap sx={{ fontWeight: 600, fontSize: 14 }}>
+                {role.name}
+                {role.system && <SystemTag />}
+              </Typography>
+              <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
+                {`${plural(role.userCount, 'usuario', 'usuarios')} · ${plural(
+                  role.menuKeys.length,
+                  'módulo',
+                  'módulos',
+                )}`}
+              </Typography>
+            </Box>
+          </ButtonBase>
+        );
+      })}
+      {!filteredRoles.length && <EmptyState title="Sin roles" />}
+    </Paper>
+  );
+
+  const renderPermissions = () => (
+    <Box sx={{ pb: 1 }}>
+      {menuGroups.map((group) => {
+        const allOn = group.keys.every((key) => draft.menuKeys.includes(key));
+        return (
+          <Box key={group.title} sx={{ px: 2.5, pt: 2 }}>
+            <Stack direction="row" sx={{ alignItems: 'center', mb: 0.5 }}>
+              <Typography
+                sx={{
+                  flex: 1,
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: 'text.disabled',
+                  textTransform: 'uppercase',
+                  letterSpacing: '.06em',
+                }}
+              >
+                {group.title}
+              </Typography>
+              <Button
+                size="small"
+                onClick={() => toggleGroup(group.keys, allOn)}
+                sx={{ fontWeight: 600, minWidth: 0 }}
+              >
+                {allOn ? 'Quitar todo' : 'Activar todo'}
+              </Button>
+            </Stack>
+            {group.keys.map((key) => {
+              const Icon = menuIcons[key] || ShieldOutlinedIcon;
+              const on = draft.menuKeys.includes(key);
+              const locked = key === 'roles' && isSuperAdmin;
               return (
-                <Paper
-                  key={role.id}
-                  variant="outlined"
+                <Stack
+                  key={key}
+                  direction="row"
+                  spacing={1.5}
+                  component="label"
                   sx={{
-                    borderColor: expanded ? 'success.main' : 'divider',
-                    borderRadius: 2,
-                    overflow: 'hidden',
+                    alignItems: 'center',
+                    py: 1,
+                    borderBottom: '1px solid',
+                    borderColor: 'divider',
+                    '&:last-of-type': { borderBottom: 0 },
+                    cursor: locked ? 'default' : 'pointer',
                   }}
                 >
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    spacing={1.25}
-                    sx={{ px: 1.5, py: 1.25 }}
+                  <Box
+                    sx={(theme) => ({
+                      width: 32,
+                      height: 32,
+                      borderRadius: '8px',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flex: 'none',
+                      color: on ? 'primary.main' : 'text.secondary',
+                      bgcolor: on ? alpha(theme.palette.primary.main, 0.12) : 'action.hover',
+                    })}
                   >
-                    {expanded ? (
-                      <TextField
-                        variant="standard"
-                        value={draftRole.name}
-                        onChange={(event) =>
-                          setDraftRole({ ...draftRole, name: event.target.value })
-                        }
-                        sx={roleNameFieldSx}
-                        slotProps={{ input: { disableUnderline: true } }}
-                      />
-                    ) : (
-                      <Typography
-                        noWrap
-                        sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 16 }}
-                      >
-                        {role.name}
-                      </Typography>
-                    )}
-                    {newRoleId === role.id && (
-                      <RoleBadge color="success.main" textColor="success.contrastText">
-                        NUEVO
-                      </RoleBadge>
-                    )}
-                    <RoleBadge>{formatUsers(role.userCount)}</RoleBadge>
-                    <Typography
-                      color="text.secondary"
-                      sx={{ ml: 'auto', fontSize: 13, whiteSpace: 'nowrap' }}
-                    >
-                      {countVisibleMenus(activeRole.menuKeys)}/{displayMenus.length} menus
-                    </Typography>
-                    <Tooltip title="Eliminar">
-                      <IconButton size="small" onClick={() => handleDelete(role)}>
-                        <DeleteOutlinedIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip title={expanded ? 'Contraer' : 'Expandir'}>
-                      <IconButton size="small" onClick={() => toggleExpanded(role)}>
-                        {expanded ? (
-                          <ExpandLessIcon fontSize="small" />
-                        ) : (
-                          <ExpandMoreIcon fontSize="small" />
-                        )}
-                      </IconButton>
-                    </Tooltip>
-                  </Stack>
-
-                  {expanded && (
-                    <Box sx={{ px: 2, pb: 1.5 }}>
-                      <Box sx={menuGridSx}>
-                        {displayMenus.map((menu) => (
-                          <MenuCheckbox
-                            key={menu.key}
-                            menu={menu}
-                            checked={(draftRole.menuKeys || []).includes(menu.key)}
-                            onChange={() => toggleDraftMenu(menu.key)}
-                          />
-                        ))}
-                      </Box>
-                      <Divider sx={{ mt: 2, mb: 1 }} />
-                      <Stack direction="row" justifyContent="flex-end">
-                        <Button
-                          variant="contained"
-                          onClick={handleSaveDraft}
-                          disabled={!draftRole.name.trim()}
-                          sx={{ minWidth: 72, borderRadius: 1.5, textTransform: 'none' }}
-                        >
-                          Guardar
-                        </Button>
-                      </Stack>
-                    </Box>
-                  )}
-                </Paper>
+                    <Icon sx={{ fontSize: 18 }} />
+                  </Box>
+                  <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
+                    {menuNames[key] || key}
+                  </Typography>
+                  <Switch checked={on} disabled={locked} onChange={() => toggleMenu(key)} />
+                </Stack>
               );
             })}
-          </Stack>
-        </Paper>
+          </Box>
+        );
+      })}
+    </Box>
+  );
 
-        <Dialog
-          open={createDialogOpen}
-          onClose={() => setCreateDialogOpen(false)}
+  const renderUsers = () => (
+    <Box sx={{ px: 2.5, py: 1.5 }}>
+      <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+        <TextField
           fullWidth
-          maxWidth="xs"
+          size="small"
+          placeholder="Buscar usuario"
+          value={userSearch}
+          onChange={(event) => setUserSearch(event.target.value)}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <Button
+          variant="outlined"
+          startIcon={<AddIcon />}
+          onClick={() => setAssignOpen(true)}
+          sx={{ whiteSpace: 'nowrap', flex: 'none' }}
         >
-          <DialogTitle sx={{ p: 2.5, pb: 0.5 }}>
-            <Stack direction="row" spacing={1.25} alignItems="flex-start">
-              <SecurityOutlinedIcon sx={{ color: 'primary.main', mt: 0.2 }} />
-              <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800, fontSize: 18, lineHeight: 1.2 }}>
-                  Nuevo rol
-                </Typography>
-                <Typography color="text.secondary" sx={{ fontWeight: 700, fontSize: 12 }}>
-                  Define el nombre y que menus veran los usuarios con este rol
-                </Typography>
-              </Box>
-            </Stack>
-            <IconButton
-              size="small"
-              onClick={() => setCreateDialogOpen(false)}
-              sx={{ position: 'absolute', top: 16, right: 16 }}
-            >
-              <CloseIcon />
-            </IconButton>
-          </DialogTitle>
-          <DialogContent sx={{ px: 2.5, pt: 2 }}>
-            <Stack spacing={2.25}>
-              <TextField
-                label="Nombre del rol"
-                placeholder="Ej: Supervisor regional"
-                value={createRole.name}
-                onChange={(event) => setCreateRole({ ...createRole, name: event.target.value })}
-                autoFocus
-                fullWidth
-              />
-              <Box>
-                <Typography sx={{ fontWeight: 800, fontSize: 13, mb: 1.25 }}>
-                  Menus visibles
-                </Typography>
-                <Box sx={menuGridSx}>
-                  {displayMenus.map((menu) => (
-                    <MenuCheckbox
-                      key={menu.key}
-                      menu={menu}
-                      checked={createRole.menuKeys.includes(menu.key)}
-                      onChange={() => toggleCreateMenu(menu.key)}
-                    />
-                  ))}
-                </Box>
-                <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mt: 1.5 }}>
-                  <InfoOutlinedIcon sx={{ width: 15, height: 15, color: 'text.secondary' }} />
-                  <Typography color="text.secondary" sx={{ fontWeight: 700, fontSize: 11 }}>
-                    Puedes dejar todo sin marcar y configurarlo despues
-                  </Typography>
-                </Stack>
-              </Box>
-            </Stack>
-          </DialogContent>
-          <DialogActions sx={{ px: 2.5, py: 2.25, borderTop: 1, borderColor: 'divider' }}>
-            <Button
-              variant="outlined"
-              onClick={() => setCreateDialogOpen(false)}
-              sx={{ borderRadius: 1.5, px: 2, textTransform: 'none', fontWeight: 800 }}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="contained"
-              onClick={handleCreate}
-              disabled={!createRole.name.trim()}
-              sx={{ borderRadius: 1.5, px: 2, textTransform: 'none', fontWeight: 800 }}
-            >
-              Crear rol
-            </Button>
-          </DialogActions>
-        </Dialog>
-
-        <Snackbar
-          open={!!message}
-          autoHideDuration={4000}
-          onClose={() => setMessage(null)}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          Asignar usuarios
+        </Button>
+      </Stack>
+      {visibleRoleUsers.map((user) => (
+        <Stack
+          key={user.id}
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: 'center',
+            py: 1,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            '&:last-of-type': { borderBottom: 0 },
+          }}
         >
-          <Alert
-            severity={message?.severity || 'success'}
-            variant="filled"
-            onClose={() => setMessage(null)}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <PersonCell name={user.name} caption={user.email} />
+          </Box>
+          {user.disabled && (
+            <Typography variant="caption" color="text.disabled">
+              Deshabilitado
+            </Typography>
+          )}
+          <Button
+            size="small"
+            color="inherit"
+            sx={{ color: 'text.secondary', flex: 'none' }}
+            onClick={(event) => setMoveAnchor({ element: event.currentTarget, user })}
           >
-            {message?.text}
-          </Alert>
-        </Snackbar>
-      </Container>
+            Cambiar rol
+          </Button>
+        </Stack>
+      ))}
+      {!visibleRoleUsers.length && <EmptyState icon={<PeopleOutlineIcon />} title="Sin usuarios" />}
+    </Box>
+  );
+
+  const renderDetail = () => (
+    <Paper
+      elevation={0}
+      sx={{
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: '12px',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Stack
+        direction="row"
+        spacing={1.75}
+        sx={{
+          alignItems: 'center',
+          px: 2.5,
+          py: 2,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <RoleIcon active size={44} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {selectedRole.system ? (
+            <Typography noWrap sx={{ fontSize: 18, fontWeight: 600 }}>
+              {selectedRole.name}
+              <SystemTag />
+            </Typography>
+          ) : (
+            <TextField
+              variant="standard"
+              fullWidth
+              value={draft.name}
+              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              error={!draft.name.trim()}
+              slotProps={{
+                input: { disableUnderline: !dirty, sx: { fontSize: 18, fontWeight: 600 } },
+                htmlInput: { maxLength: 128, 'aria-label': 'Nombre del rol' },
+              }}
+              sx={{ maxWidth: 420 }}
+            />
+          )}
+          <Stack direction="row" spacing={1.75} sx={{ fontSize: 12.5, color: 'text.secondary' }}>
+            <span>
+              <Box component="b" sx={{ color: 'text.primary', fontWeight: 600 }}>
+                {draft.menuKeys.length}
+              </Box>
+              {` de ${totalMenus} módulos`}
+            </span>
+            <span>
+              <Box component="b" sx={{ color: 'text.primary', fontWeight: 600 }}>
+                {roleUsers.length}
+              </Box>
+              {roleUsers.length === 1 ? ' usuario' : ' usuarios'}
+            </span>
+          </Stack>
+        </Box>
+        <Tooltip title="Más acciones">
+          <IconButton
+            aria-label="Más acciones"
+            onClick={(event) => setActionsAnchor(event.currentTarget)}
+          >
+            <MoreVertIcon />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+
+      <Tabs
+        value={tab}
+        onChange={(_, value) => setTab(value)}
+        sx={{ px: 2.5, borderBottom: '1px solid', borderColor: 'divider', minHeight: 44 }}
+      >
+        <Tab value="permissions" label="Permisos" sx={{ minHeight: 44, textTransform: 'none' }} />
+        <Tab
+          value="users"
+          label={`Usuarios · ${roleUsers.length}`}
+          sx={{ minHeight: 44, textTransform: 'none' }}
+        />
+      </Tabs>
+
+      {tab === 'permissions' ? renderPermissions() : renderUsers()}
+
+      {dirty && (
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            position: 'sticky',
+            bottom: 0,
+            alignItems: 'center',
+            px: 2.5,
+            py: 1.5,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main' }} />
+          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+            Cambios sin guardar
+          </Typography>
+          <Button color="inherit" onClick={() => selectRole(selectedRole, true)} disabled={saving}>
+            Descartar
+          </Button>
+          <Button
+            variant="contained"
+            disableElevation
+            onClick={handleSave}
+            disabled={saving || !draft.name.trim()}
+          >
+            Guardar
+          </Button>
+        </Stack>
+      )}
+    </Paper>
+  );
+
+  return (
+    <PageLayout menu={<RolesMenu />} breadcrumbs={['Administración', 'Roles y permisos']}>
+      <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1280 }}>
+        <Stack direction="row" sx={{ alignItems: 'center', mb: 2 }}>
+          <Typography sx={{ flex: 1, fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>
+            Roles y permisos
+          </Typography>
+          <Button
+            variant="contained"
+            disableElevation
+            startIcon={<AddIcon />}
+            onClick={() => {
+              setCreateName('');
+              setCreateOpen(true);
+            }}
+          >
+            Nuevo rol
+          </Button>
+        </Stack>
+
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: '300px minmax(0, 1fr)' },
+            gap: 2,
+            alignItems: 'start',
+          }}
+        >
+          {renderRoleList()}
+          {selectedRole && draft ? (
+            renderDetail()
+          ) : (
+            <Paper
+              elevation={0}
+              sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}
+            >
+              <EmptyState icon={<ShieldOutlinedIcon />} title="Sin rol seleccionado" />
+            </Paper>
+          )}
+        </Box>
+      </Box>
+
+      <Menu
+        anchorEl={actionsAnchor}
+        open={!!actionsAnchor}
+        onClose={() => setActionsAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <MenuItem onClick={handleDuplicate}>
+          <ListItemIcon>
+            <ContentCopyOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Duplicar rol
+        </MenuItem>
+        <MenuItem
+          disabled={!!selectedRole?.system}
+          onClick={() => {
+            setActionsAnchor(null);
+            setDeleteOpen(true);
+          }}
+          sx={{ color: 'error.main' }}
+        >
+          <ListItemIcon sx={{ color: 'inherit' }}>
+            <DeleteOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Eliminar rol
+        </MenuItem>
+      </Menu>
+
+      <Menu anchorEl={moveAnchor?.element} open={!!moveAnchor} onClose={() => setMoveAnchor(null)}>
+        {roles
+          .filter((role) => role.id !== selectedId)
+          .map((role) => (
+            <MenuItem key={role.id} onClick={() => handleMove(role)}>
+              {role.name}
+            </MenuItem>
+          ))}
+      </Menu>
+
+      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>{`¿Eliminar «${selectedRole?.name}»?`}</DialogTitle>
+        {roleUsers.length > 0 && (
+          <DialogContent>
+            <Typography color="text.secondary">
+              {`Tiene ${plural(roleUsers.length, 'usuario asignado', 'usuarios asignados')}. ${roleUsers.length === 1 ? 'Muévelo' : 'Muévelos'} a otro rol antes de eliminarlo.`}
+            </Typography>
+          </DialogContent>
+        )}
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setDeleteOpen(false)}>
+            {roleUsers.length ? 'Entendido' : 'Cancelar'}
+          </Button>
+          {!roleUsers.length && (
+            <Button variant="contained" color="error" disableElevation onClick={handleDelete}>
+              Eliminar
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!pendingSelect} onClose={() => setPendingSelect(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>¿Descartar los cambios?</DialogTitle>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setPendingSelect(null)}>
+            Seguir editando
+          </Button>
+          <Button
+            variant="contained"
+            disableElevation
+            onClick={() => {
+              selectRole(pendingSelect, true);
+              setPendingSelect(null);
+            }}
+          >
+            Descartar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>Nuevo rol</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Nombre del rol"
+            value={createName}
+            onChange={(event) => setCreateName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && createName.trim()) {
+                handleCreate(createName);
+              }
+            }}
+            slotProps={{ htmlInput: { maxLength: 128 } }}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setCreateOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            disableElevation
+            disabled={!createName.trim()}
+            onClick={() => handleCreate(createName)}
+          >
+            Crear rol
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={assignOpen} onClose={() => setAssignOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>{`Asignar a «${selectedRole?.name}»`}</DialogTitle>
+        <DialogContent>
+          <Autocomplete
+            multiple
+            options={assignableUsers}
+            value={assignUsers}
+            onChange={(_, value) => setAssignUsers(value)}
+            getOptionLabel={(user) => user.name || user.email}
+            groupBy={(user) => roleName(user.roleId)}
+            isOptionEqualToValue={(option, value) => option.id === value.id}
+            renderInput={(params) => <TextField {...params} label="Usuarios" autoFocus />}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setAssignOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            disableElevation
+            disabled={!assignUsers.length}
+            onClick={handleAssign}
+          >
+            Asignar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar
+        open={!!message}
+        autoHideDuration={4000}
+        onClose={() => setMessage(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={message?.severity || 'success'}
+          variant="filled"
+          onClose={() => setMessage(null)}
+        >
+          {message?.text}
+        </Alert>
+      </Snackbar>
     </PageLayout>
   );
 };
