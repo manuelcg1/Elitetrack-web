@@ -4,9 +4,31 @@
   justify-content: center;
   color: #333333;
   pointer-events: auto;
+  position: relative;
 }
 
 .maplibregl-ctrl-group button.maplibre-ctrl-summary[aria-pressed='true'] {
   color: #00b248;
   background-color: rgba(0, 200, 83, 0.14);
+}
+
+.maplibre-ctrl-summary-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.maplibre-ctrl-summary-badge[hidden] {
+  display: none;
 }
