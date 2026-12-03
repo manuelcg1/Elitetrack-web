@@ -18,6 +18,7 @@ import TelegramIcon from '@mui/icons-material/Telegram';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
+import { hasMenuKey } from '../../common/util/screens';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import { useAdministrator, useManager, useRestriction } from '../../common/util/permissions';
 import useFeatures from '../../common/util/useFeatures';
@@ -36,6 +37,8 @@ const SettingsMenu = () => {
   const billingLink = useSelector((state) => state.session.user.attributes.billingLink);
 
   const features = useFeatures();
+  const user = useSelector((state) => state.session.user);
+  const screen = (key) => hasMenuKey(user, `settings.${key}`);
 
   return (
     <>
@@ -48,31 +51,35 @@ const SettingsMenu = () => {
         />
         {!readonly && (
           <>
-            <MenuItem
-              title={t('sharedNotifications')}
-              link="/settings/notifications"
-              icon={<NotificationsIcon />}
-              selected={location.pathname.startsWith('/settings/notification')}
-            />
+            {screen('notifications') && (
+              <MenuItem
+                title={t('sharedNotifications')}
+                link="/settings/notifications"
+                icon={<NotificationsIcon />}
+                selected={location.pathname.startsWith('/settings/notification')}
+              />
+            )}
             <MenuItem
               title={t('settingsUser')}
               link={`/settings/user/${userId}`}
               icon={<PersonIcon />}
               selected={location.pathname === `/settings/user/${userId}`}
             />
-            <MenuItem
-              title={t('deviceTitle')}
-              link="/settings/devices"
-              icon={<DnsIcon />}
-              selected={location.pathname.startsWith('/settings/device')}
-            />
+            {screen('devices') && (
+              <MenuItem
+                title={t('deviceTitle')}
+                link="/settings/devices"
+                icon={<DnsIcon />}
+                selected={location.pathname.startsWith('/settings/device')}
+              />
+            )}
             <MenuItem
               title={t('sharedGeofences')}
               link="/geofences"
               icon={<DrawIcon />}
               selected={location.pathname.startsWith('/settings/geofence')}
             />
-            {!features.disableGroups && (
+            {!features.disableGroups && screen('groups') && (
               <MenuItem
                 title={t('settingsGroups')}
                 link="/settings/groups"
@@ -80,7 +87,7 @@ const SettingsMenu = () => {
                 selected={location.pathname.startsWith('/settings/group')}
               />
             )}
-            {!features.disableDrivers && (
+            {!features.disableDrivers && screen('drivers') && (
               <MenuItem
                 title={t('sharedDrivers')}
                 link="/settings/drivers"
@@ -88,7 +95,7 @@ const SettingsMenu = () => {
                 selected={location.pathname.startsWith('/settings/driver')}
               />
             )}
-            {!features.disableCalendars && (
+            {!features.disableCalendars && screen('calendars') && (
               <MenuItem
                 title={t('sharedCalendars')}
                 link="/settings/calendars"
@@ -96,7 +103,7 @@ const SettingsMenu = () => {
                 selected={location.pathname.startsWith('/settings/calendar')}
               />
             )}
-            {!features.disableComputedAttributes && (
+            {!features.disableComputedAttributes && screen('attributes') && (
               <MenuItem
                 title={t('sharedComputedAttributes')}
                 link="/settings/attributes"
@@ -104,7 +111,7 @@ const SettingsMenu = () => {
                 selected={location.pathname.startsWith('/settings/attribute')}
               />
             )}
-            {!features.disableMaintenance && (
+            {!features.disableMaintenance && screen('maintenance') && (
               <MenuItem
                 title={t('sharedMaintenance')}
                 link="/settings/maintenances"
@@ -112,7 +119,7 @@ const SettingsMenu = () => {
                 selected={location.pathname.startsWith('/settings/maintenance')}
               />
             )}
-            {!features.disableSavedCommands && (
+            {!features.disableSavedCommands && screen('commands') && (
               <MenuItem
                 title={t('sharedSavedCommands')}
                 link="/settings/commands"
@@ -161,15 +168,17 @@ const SettingsMenu = () => {
                 />
               </>
             )}
-            <MenuItem
-              title={t('settingsUsers')}
-              link="/settings/users"
-              icon={<PeopleIcon />}
-              selected={
-                location.pathname.startsWith('/settings/user') &&
-                location.pathname !== `/settings/user/${userId}`
-              }
-            />
+            {screen('users') && (
+              <MenuItem
+                title={t('settingsUsers')}
+                link="/settings/users"
+                icon={<PeopleIcon />}
+                selected={
+                  location.pathname.startsWith('/settings/user') &&
+                  location.pathname !== `/settings/user/${userId}`
+                }
+              />
+            )}
           </List>
         </>
       )}

@@ -27,7 +27,7 @@ import { map } from '../map/core/MapView';
 import { geofenceToFeature } from '../map/core/mapUtil';
 import { readView } from '../common/util/geofenceReadView';
 import { useTranslation } from '../common/components/LocalizationProvider';
-import { useMenuAccess } from '../common/util/permissions';
+import { useGeofenceEdit } from '../common/util/permissions';
 import { PanelHeader, ShowAllRow, VisibilitySwitch } from './components/PanelHeader';
 
 const ROOT_ID = 0;
@@ -284,7 +284,7 @@ const GeofencePanel = () => {
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const userId = useSelector((state) => state.session.user?.id);
-  const canManage = useMenuAccess('settings');
+  const canManage = useGeofenceEdit();
 
   useEffect(() => {
     let active = true;

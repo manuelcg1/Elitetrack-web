@@ -2,7 +2,7 @@ import { Fab } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import AddIcon from '@mui/icons-material/Add';
 import { useNavigate } from 'react-router-dom';
-import { useRestriction } from '../../common/util/permissions';
+import { useMenuEdit, useRestriction } from '../../common/util/permissions';
 
 const useStyles = makeStyles()((theme) => ({
   fab: {
@@ -19,7 +19,8 @@ const CollectionFab = ({ editPath, disabled }) => {
   const { classes } = useStyles();
   const navigate = useNavigate();
 
-  const readonly = useRestriction('readonly');
+  const settingsEdit = useMenuEdit('settings');
+  const readonly = useRestriction('readonly') || !settingsEdit;
 
   if (!readonly && !disabled) {
     return (

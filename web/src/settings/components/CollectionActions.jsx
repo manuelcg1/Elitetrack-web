@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { makeStyles } from 'tss-react/mui';
 import RemoveDialog from '../../common/components/RemoveDialog';
 import { useTranslation } from '../../common/components/LocalizationProvider';
+import { useMenuEdit } from '../../common/util/permissions';
 
 const useStyles = makeStyles()(() => ({
   row: {
@@ -22,6 +23,7 @@ const CollectionActions = ({
   setTimestamp,
   customActions,
   readonly,
+  editMenu = 'settings',
 }) => {
   const theme = useTheme();
   const { classes } = useStyles();
@@ -29,6 +31,9 @@ const CollectionActions = ({
   const t = useTranslation();
 
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
+  const settingsEdit = useMenuEdit('settings');
+  const moduleEdit = useMenuEdit(editMenu);
+  const locked = readonly || !(settingsEdit || moduleEdit);
 
   const [menuAnchorEl, setMenuAnchorEl] = useState(null);
   const [removing, setRemoving] = useState(false);
@@ -69,7 +74,7 @@ const CollectionActions = ({
                   {action.title}
                 </MenuItem>
               ))}
-            {!readonly && (
+            {!locked && (
               <>
                 {editPath && <MenuItem onClick={handleEdit}>{t('sharedEdit')}</MenuItem>}
                 <MenuItem onClick={handleRemove}>{t('sharedRemove')}</MenuItem>
@@ -87,7 +92,7 @@ const CollectionActions = ({
                 </IconButton>
               </Tooltip>
             ))}
-          {!readonly && (
+          {!locked && (
             <>
               {editPath && (
                 <Tooltip title={t('sharedEdit')}>

@@ -49,5 +49,6 @@
   <include file="changelog-geofence-folder-permissions.xml" relativeToChangelogFile="true" />
   <include file="changelog-sutran-crc.xml" relativeToChangelogFile="true" />
   <include file="changelog-alert-attention.xml" relativeToChangelogFile="true" />
+  <include file="changelog-roles-levels.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

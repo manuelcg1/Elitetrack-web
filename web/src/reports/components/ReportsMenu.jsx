@@ -13,6 +13,8 @@ import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import NotesIcon from '@mui/icons-material/Notes';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { hasMenuKey } from '../../common/util/screens';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import { useAdministrator, useRestriction } from '../../common/util/permissions';
 import MenuItem from '../../common/components/MenuItem';
@@ -24,6 +26,8 @@ const ReportsMenu = () => {
 
   const admin = useAdministrator();
   const readonly = useRestriction('readonly');
+  const user = useSelector((state) => state.session.user);
+  const screen = (key) => hasMenuKey(user, `reports.${key}`);
 
   const buildLink = (path) => {
     const sourceParams = new URLSearchParams(location.search);
@@ -49,65 +53,85 @@ const ReportsMenu = () => {
   return (
     <>
       <List>
-        <MenuItem
-          title={t('reportCombined')}
-          link={buildLink('/reports/combined')}
-          icon={<StarIcon />}
-          selected={location.pathname === '/reports/combined'}
-        />
-        <MenuItem
-          title={t('reportEvents')}
-          link={buildLink('/reports/events')}
-          icon={<NotificationsActiveIcon />}
-          selected={location.pathname === '/reports/events'}
-        />
-        <MenuItem
-          title={t('sharedGeofences')}
-          link={buildLink('/reports/geofences')}
-          icon={<PlaceIcon />}
-          selected={location.pathname === '/reports/geofences'}
-        />
-        <MenuItem
-          title={t('reportTrips')}
-          link={buildLink('/reports/trips')}
-          icon={<PlayCircleFilledIcon />}
-          selected={location.pathname === '/reports/trips'}
-        />
-        <MenuItem
-          title={t('reportStops')}
-          link={buildLink('/reports/stops')}
-          icon={<PauseCircleFilledIcon />}
-          selected={location.pathname === '/reports/stops'}
-        />
-        <MenuItem
-          title={t('reportSummary')}
-          link={buildLink('/reports/summary')}
-          icon={<FormatListBulletedIcon />}
-          selected={location.pathname === '/reports/summary'}
-        />
-        <MenuItem
-          title={t('reportChart')}
-          link={buildLink('/reports/chart')}
-          icon={<TrendingUpIcon />}
-          selected={location.pathname === '/reports/chart'}
-        />
-        <MenuItem title={t('reportReplay')} link={buildLink('/replay')} icon={<RouteIcon />} />
-        <MenuItem
-          title={t('reportPositions')}
-          link={buildLink('/reports/route')}
-          icon={<TimelineIcon />}
-          selected={location.pathname === '/reports/route'}
-        />
+        {screen('combined') && (
+          <MenuItem
+            title={t('reportCombined')}
+            link={buildLink('/reports/combined')}
+            icon={<StarIcon />}
+            selected={location.pathname === '/reports/combined'}
+          />
+        )}
+        {screen('events') && (
+          <MenuItem
+            title={t('reportEvents')}
+            link={buildLink('/reports/events')}
+            icon={<NotificationsActiveIcon />}
+            selected={location.pathname === '/reports/events'}
+          />
+        )}
+        {screen('geofences') && (
+          <MenuItem
+            title={t('sharedGeofences')}
+            link={buildLink('/reports/geofences')}
+            icon={<PlaceIcon />}
+            selected={location.pathname === '/reports/geofences'}
+          />
+        )}
+        {screen('trips') && (
+          <MenuItem
+            title={t('reportTrips')}
+            link={buildLink('/reports/trips')}
+            icon={<PlayCircleFilledIcon />}
+            selected={location.pathname === '/reports/trips'}
+          />
+        )}
+        {screen('stops') && (
+          <MenuItem
+            title={t('reportStops')}
+            link={buildLink('/reports/stops')}
+            icon={<PauseCircleFilledIcon />}
+            selected={location.pathname === '/reports/stops'}
+          />
+        )}
+        {screen('summary') && (
+          <MenuItem
+            title={t('reportSummary')}
+            link={buildLink('/reports/summary')}
+            icon={<FormatListBulletedIcon />}
+            selected={location.pathname === '/reports/summary'}
+          />
+        )}
+        {screen('chart') && (
+          <MenuItem
+            title={t('reportChart')}
+            link={buildLink('/reports/chart')}
+            icon={<TrendingUpIcon />}
+            selected={location.pathname === '/reports/chart'}
+          />
+        )}
+        {screen('replay') && (
+          <MenuItem title={t('reportReplay')} link={buildLink('/replay')} icon={<RouteIcon />} />
+        )}
+        {screen('route') && (
+          <MenuItem
+            title={t('reportPositions')}
+            link={buildLink('/reports/route')}
+            icon={<TimelineIcon />}
+            selected={location.pathname === '/reports/route'}
+          />
+        )}
       </List>
       <Divider />
       <List>
-        <MenuItem
-          title={t('sharedLogs')}
-          link="/reports/logs"
-          icon={<NotesIcon />}
-          selected={location.pathname === '/reports/logs'}
-        />
-        {!readonly && (
+        {screen('logs') && (
+          <MenuItem
+            title={t('sharedLogs')}
+            link="/reports/logs"
+            icon={<NotesIcon />}
+            selected={location.pathname === '/reports/logs'}
+          />
+        )}
+        {!readonly && screen('scheduled') && (
           <MenuItem
             title={t('reportScheduled')}
             link="/reports/scheduled"
@@ -115,7 +139,7 @@ const ReportsMenu = () => {
             selected={location.pathname === '/reports/scheduled'}
           />
         )}
-        {admin && (
+        {admin && screen('statistics') && (
           <MenuItem
             title={t('statisticsTitle')}
             link="/reports/statistics"
@@ -123,7 +147,7 @@ const ReportsMenu = () => {
             selected={location.pathname === '/reports/statistics'}
           />
         )}
-        {admin && (
+        {admin && screen('audit') && (
           <MenuItem
             title={t('reportAudit')}
             link="/reports/audit"

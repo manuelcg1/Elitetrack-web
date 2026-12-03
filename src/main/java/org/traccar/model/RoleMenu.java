@@ -25,4 +25,15 @@ public class RoleMenu extends BaseModel {
         this.menuKey = menuKey;
     }
 
+    private String accessLevel;
+
+    /** «view» o «edit» en los módulos con niveles; vacío en pantallas y módulos sin niveles. */
+    public String getAccessLevel() {
+        return accessLevel;
+    }
+
+    public void setAccessLevel(String accessLevel) {
+        this.accessLevel = accessLevel;
+    }
+
 }

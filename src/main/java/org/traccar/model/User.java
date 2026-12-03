@@ -24,7 +24,9 @@ import org.traccar.storage.StorageName;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 @StorageName("tc_users")
@@ -211,6 +213,19 @@ public class User extends ExtendedModel implements UserRestrictions, Disableable
     @QueryIgnore
     public void setMenuKeys(Set<String> menuKeys) {
         this.menuKeys = menuKeys != null ? new LinkedHashSet<>(menuKeys) : new LinkedHashSet<>();
+    }
+
+    private Map<String, String> menuAccess = new LinkedHashMap<>();
+
+    /** Nivel por módulo del rol del usuario: «view» o «edit». */
+    @QueryIgnore
+    public Map<String, String> getMenuAccess() {
+        return menuAccess;
+    }
+
+    @QueryIgnore
+    public void setMenuAccess(Map<String, String> menuAccess) {
+        this.menuAccess = menuAccess != null ? new LinkedHashMap<>(menuAccess) : new LinkedHashMap<>();
     }
 
     private boolean deviceReadonly;

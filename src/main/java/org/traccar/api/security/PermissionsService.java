@@ -37,7 +37,9 @@ import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -80,15 +82,41 @@ public class PermissionsService {
             return;
         }
         Set<String> menuKeys = new LinkedHashSet<>();
+        Map<String, String> menuAccess = new LinkedHashMap<>();
         if (user.getRoleId() > 0) {
             storage.getObjects(RoleMenu.class, new Request(
                     new Columns.All(), new Condition.Equals("roleId", user.getRoleId())))
-                    .forEach((roleMenu) -> menuKeys.add(roleMenu.getMenuKey()));
+                    .forEach((roleMenu) -> {
+                        menuKeys.add(roleMenu.getMenuKey());
+                        if (MenuKeys.VIEW.equals(roleMenu.getAccessLevel())) {
+                            menuAccess.put(roleMenu.getMenuKey(), MenuKeys.VIEW);
+                        }
+                    });
         }
         if (menuKeys.isEmpty() && user.getAdministrator()) {
             menuKeys.addAll(MenuKeys.ALL);
+            menuAccess.clear();
         }
-        user.setMenuKeys(menuKeys);
+        Set<String> expanded = MenuKeys.expand(menuKeys);
+        for (String module : MenuKeys.LEVELED) {
+            if (expanded.contains(module)) {
+                menuAccess.putIfAbsent(module, MenuKeys.EDIT);
+            }
+        }
+        menuAccess.keySet().retainAll(expanded);
+        user.setMenuKeys(expanded);
+        user.setMenuAccess(menuAccess);
+    }
+
+    /** El usuario tiene el módulo y, si el módulo tiene niveles, con nivel «Editar». */
+    public void checkMenuEdit(long userId, String menuKey) throws StorageException {
+        if (menuKey == null || userId == ServiceAccountUser.ID) {
+            return;
+        }
+        User user = getUser(userId);
+        if (user == null || !MenuKeys.canEdit(user.getMenuKeys(), user.getMenuAccess(), menuKey)) {
+            throw new SecurityException("Menu edit access denied");
+        }
     }
 
     public void checkMenuAccess(long userId, String menuKey) throws StorageException {

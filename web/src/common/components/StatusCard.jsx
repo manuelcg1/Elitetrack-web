@@ -31,7 +31,12 @@ import { useTranslation } from './LocalizationProvider';
 import RemoveDialog from './RemoveDialog';
 import CommandDeviceDialog from '../../settings/components/CommandDeviceDialog';
 import PositionValue from './PositionValue';
-import { useDeviceReadonly, useRestriction } from '../util/permissions';
+import {
+  useDeviceEdit,
+  useDeviceReadonly,
+  useMenuAccess,
+  useRestriction,
+} from '../util/permissions';
 import usePositionAttributes from '../attributes/usePositionAttributes';
 import { devicesActions } from '../../store';
 import { useCatch, useCatchCallback } from '../../reactHelper';
@@ -286,7 +291,9 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
 
   const readonly = useRestriction('readonly');
   const disableReports = useRestriction('disableReports');
-  const deviceReadonly = useDeviceReadonly();
+  const deviceEdit = useDeviceEdit();
+  const deviceReadonly = useDeviceReadonly() || !deviceEdit;
+  const replayAccess = useMenuAccess('reports.replay');
 
   const shareDisabled = useSelector((state) => state.session.server.attributes.disableShare);
   const user = useSelector((state) => state.session.user);
@@ -422,7 +429,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     <IconButton
                       className={classes.actionButton}
                       onClick={() => navigate(`/replay?deviceId=${deviceId}`)}
-                      disabled={disableActions || disableReports || !position}
+                      disabled={disableActions || disableReports || !replayAccess || !position}
                     >
                       <RouteIcon />
                     </IconButton>
@@ -434,7 +441,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     <IconButton
                       className={classes.actionButton}
                       onClick={() => setCommandOpen(true)}
-                      disabled={disableActions}
+                      disabled={disableActions || !deviceEdit}
                     >
                       <SendIcon />
                     </IconButton>

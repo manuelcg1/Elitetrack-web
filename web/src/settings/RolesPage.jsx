@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import dayjs from 'dayjs';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Alert,
@@ -6,6 +7,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  ButtonGroup,
   Dialog,
   DialogActions,
   DialogContent,
@@ -47,6 +49,7 @@ import EmptyState from '../common/components/EmptyState';
 import PersonCell from '../common/components/PersonCell';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { sessionActions } from '../store';
+import { useMenuEdit } from '../common/util/permissions';
 import RolesMenu from './components/RolesMenu';
 
 const menuGroups = [
@@ -72,6 +75,100 @@ const plural = (count, singular, pluralWord) => `${count} ${count === 1 ? singul
 
 const sameKeys = (first = [], second = []) =>
   first.length === second.length && first.every((key) => second.includes(key));
+
+const sameAccess = (first = {}, second = {}) =>
+  sameKeys(Object.keys(first), Object.keys(second)) &&
+  Object.keys(first).every((key) => first[key] === second[key]);
+
+const isModule = (key) => !key.includes('.');
+
+const toDraft = (role) => ({
+  name: role.name,
+  menuKeys: [...role.menuKeys],
+  access: { ...role.access },
+});
+
+const formatChangeTime = (value) => dayjs(value).format('DD/MM/YYYY HH:mm');
+
+const diffColors = {
+  add: { bgcolor: 'success.main', color: 'success.main' },
+  rem: { bgcolor: 'error.main', color: 'error.main' },
+  chg: { bgcolor: 'info.main', color: 'info.main' },
+};
+
+const DiffChip = ({ text }) => {
+  let kind = 'chg';
+  if (text.startsWith('+ ')) {
+    kind = 'add';
+  } else if (text.startsWith('\u2212 ')) {
+    kind = 'rem';
+  }
+  return (
+    <Box
+      component="span"
+      sx={(theme) => ({
+        display: 'inline-block',
+        fontSize: 12,
+        px: 1,
+        py: '1px',
+        mr: 0.5,
+        mt: 0.5,
+        borderRadius: 999,
+        color: diffColors[kind].color,
+        bgcolor: alpha(theme.palette[diffColors[kind].bgcolor.split('.')[0]].main, 0.1),
+      })}
+    >
+      {text}
+    </Box>
+  );
+};
+
+const LevelToggle = ({ value, disabled, onChange }) => (
+  <ButtonGroup size="small" disabled={disabled} sx={{ flex: 'none' }}>
+    {[
+      ['view', 'Ver'],
+      ['edit', 'Editar'],
+    ].map(([level, label]) => (
+      <Button
+        key={level}
+        variant={value === level ? 'contained' : 'outlined'}
+        disableElevation
+        color={value === level ? 'primary' : 'inherit'}
+        onClick={() => onChange(level)}
+        sx={{
+          px: 1.25,
+          py: 0.25,
+          fontSize: 12,
+          textTransform: 'none',
+          minWidth: 0,
+          ...(value !== level && { color: 'text.secondary', borderColor: 'divider' }),
+        }}
+      >
+        {label}
+      </Button>
+    ))}
+  </ButtonGroup>
+);
+
+const ScreenChip = ({ label, on, disabled, onClick }) => (
+  <ButtonBase
+    disabled={disabled}
+    onClick={onClick}
+    sx={(theme) => ({
+      fontSize: 12,
+      px: 1.25,
+      py: 0.375,
+      borderRadius: 999,
+      border: '1px solid',
+      borderColor: on ? alpha(theme.palette.primary.main, 0.45) : 'divider',
+      bgcolor: on ? alpha(theme.palette.primary.main, 0.1) : 'transparent',
+      color: on ? 'primary.main' : 'text.secondary',
+      fontWeight: on ? 600 : 400,
+    })}
+  >
+    {label}
+  </ButtonBase>
+);
 
 const RoleIcon = ({ active, size = 34 }) => (
   <Box
@@ -114,6 +211,7 @@ const SystemTag = () => (
 const RolesPage = () => {
   const dispatch = useDispatch();
   const currentUser = useSelector((state) => state.session.user);
+  const canEdit = useMenuEdit('roles');
   const [roles, setRoles] = useState([]);
   const [menus, setMenus] = useState([]);
   const [users, setUsers] = useState([]);
@@ -132,16 +230,23 @@ const RolesPage = () => {
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignUsers, setAssignUsers] = useState([]);
   const [moveAnchor, setMoveAnchor] = useState(null);
+  const [changes, setChanges] = useState([]);
 
   const menuNames = useMemo(
     () => Object.fromEntries(menus.map((menu) => [menu.key, menu.name])),
+    [menus],
+  );
+  const menuDefinitions = useMemo(
+    () => Object.fromEntries(menus.map((menu) => [menu.key, menu])),
     [menus],
   );
   const selectedRole = roles.find((role) => role.id === selectedId) || null;
   const dirty =
     !!selectedRole &&
     !!draft &&
-    (draft.name !== selectedRole.name || !sameKeys(draft.menuKeys, selectedRole.menuKeys));
+    (draft.name !== selectedRole.name ||
+      !sameKeys(draft.menuKeys, selectedRole.menuKeys) ||
+      !sameAccess(draft.access, selectedRole.access));
 
   const refreshSession = async () => {
     const response = await fetch('/api/session');
@@ -163,12 +268,20 @@ const RolesPage = () => {
     const target =
       nextRoles.find((role) => role.id === (nextSelectedId ?? selectedId)) || nextRoles[0];
     setSelectedId(target?.id ?? null);
-    setDraft(target ? { name: target.name, menuKeys: [...target.menuKeys] } : null);
+    setDraft(target ? toDraft(target) : null);
   };
 
   useEffectAsync(async () => {
     await loadData();
   }, []);
+
+  useEffectAsync(async () => {
+    setChanges([]);
+    if (selectedId) {
+      const response = await fetchOrThrow(`/api/roles/${selectedId}/changes`);
+      setChanges(await response.json());
+    }
+  }, [selectedId, roles]);
 
   const selectRole = (role, force = false) => {
     if (!force && dirty && role.id !== selectedId) {
@@ -176,29 +289,68 @@ const RolesPage = () => {
       return;
     }
     setSelectedId(role.id);
-    setDraft({ name: role.name, menuKeys: [...role.menuKeys] });
+    setDraft(toDraft(role));
     setUserSearch('');
   };
 
-  const toggleMenu = (key) => {
-    setDraft((current) => ({
+  // Al activar un módulo se habilitan todas sus pantallas con nivel «Ver».
+  const enableModule = (current, key) => {
+    const definition = menuDefinitions[key];
+    const screens = definition?.screens?.map((screen) => screen.key) || [];
+    return {
       ...current,
-      menuKeys: current.menuKeys.includes(key)
-        ? current.menuKeys.filter((menuKey) => menuKey !== key)
-        : [...current.menuKeys, key],
-    }));
+      menuKeys: [...new Set([...current.menuKeys, key, ...screens])],
+      access: definition?.levels
+        ? { ...current.access, [key]: current.access[key] || 'view' }
+        : current.access,
+    };
+  };
+
+  const disableModule = (current, key) => {
+    const access = { ...current.access };
+    delete access[key];
+    return {
+      ...current,
+      menuKeys: current.menuKeys.filter(
+        (menuKey) => menuKey !== key && !menuKey.startsWith(`${key}.`),
+      ),
+      access,
+    };
+  };
+
+  const toggleMenu = (key) => {
+    setDraft((current) =>
+      current.menuKeys.includes(key) ? disableModule(current, key) : enableModule(current, key),
+    );
+  };
+
+  const setLevel = (key, level) => {
+    setDraft((current) => ({ ...current, access: { ...current.access, [key]: level } }));
+  };
+
+  const toggleScreen = (module, screen) => {
+    setDraft((current) => {
+      if (!current.menuKeys.includes(screen)) {
+        return { ...current, menuKeys: [...current.menuKeys, screen] };
+      }
+      const next = { ...current, menuKeys: current.menuKeys.filter((key) => key !== screen) };
+      return next.menuKeys.some((key) => key.startsWith(`${module}.`))
+        ? next
+        : disableModule(next, module);
+    });
   };
 
   const toggleGroup = (keys, allOn) => {
-    setDraft((current) => ({
-      ...current,
-      menuKeys: allOn
-        ? current.menuKeys.filter(
-            (key) =>
-              !keys.includes(key) || (key === 'roles' && selectedRole?.name === superAdminName),
-          )
-        : [...new Set([...current.menuKeys, ...keys])],
-    }));
+    setDraft((current) =>
+      keys.reduce((next, key) => {
+        if (allOn) {
+          return key === 'roles' && selectedRole?.name === superAdminName
+            ? next
+            : disableModule(next, key);
+        }
+        return next.menuKeys.includes(key) ? next : enableModule(next, key);
+      }, current),
+    );
   };
 
   const sendRole = async (url, method, body) => {
@@ -228,6 +380,7 @@ const RolesPage = () => {
       const saved = await sendRole(`/api/roles/${selectedId}`, 'PUT', {
         name: draft.name.trim(),
         menuKeys: draft.menuKeys,
+        access: draft.access,
       });
       if (saved) {
         setMessage({ severity: 'success', text: 'Rol guardado' });
@@ -241,8 +394,8 @@ const RolesPage = () => {
     }
   });
 
-  const handleCreate = useCatch(async (name, menuKeys = []) => {
-    const saved = await sendRole('/api/roles', 'POST', { name: name.trim(), menuKeys });
+  const handleCreate = useCatch(async (name, menuKeys = [], access = {}) => {
+    const saved = await sendRole('/api/roles', 'POST', { name: name.trim(), menuKeys, access });
     if (saved) {
       setCreateOpen(false);
       setMessage({ severity: 'success', text: 'Rol creado' });
@@ -257,7 +410,7 @@ const RolesPage = () => {
     for (let index = 2; roles.some((role) => role.name === name); index += 1) {
       name = `${selectedRole.name} (copia ${index})`;
     }
-    handleCreate(name, draft.menuKeys);
+    handleCreate(name, draft.menuKeys, draft.access);
   };
 
   const handleDelete = useCatch(async () => {
@@ -328,6 +481,7 @@ const RolesPage = () => {
     .sort((first, second) => roleName(first.roleId).localeCompare(roleName(second.roleId)));
   const isSuperAdmin = selectedRole?.name === superAdminName;
   const totalMenus = menuGroups.reduce((total, group) => total + group.keys.length, 0);
+  const lastChange = changes[0];
 
   const renderRoleList = () => (
     <Paper
@@ -396,7 +550,7 @@ const RolesPage = () => {
               </Typography>
               <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
                 {`${plural(role.userCount, 'usuario', 'usuarios')} · ${plural(
-                  role.menuKeys.length,
+                  role.menuKeys.filter(isModule).length,
                   'módulo',
                   'módulos',
                 )}`}
@@ -428,52 +582,98 @@ const RolesPage = () => {
               >
                 {group.title}
               </Typography>
-              <Button
-                size="small"
-                onClick={() => toggleGroup(group.keys, allOn)}
-                sx={{ fontWeight: 600, minWidth: 0 }}
-              >
-                {allOn ? 'Quitar todo' : 'Activar todo'}
-              </Button>
+              {canEdit && (
+                <Button
+                  size="small"
+                  onClick={() => toggleGroup(group.keys, allOn)}
+                  sx={{ fontWeight: 600, minWidth: 0 }}
+                >
+                  {allOn ? 'Quitar todo' : 'Activar todo'}
+                </Button>
+              )}
             </Stack>
             {group.keys.map((key) => {
               const Icon = menuIcons[key] || ShieldOutlinedIcon;
               const on = draft.menuKeys.includes(key);
               const locked = key === 'roles' && isSuperAdmin;
+              const definition = menuDefinitions[key];
+              const screens = definition?.screens || [];
+              const enabledScreens = screens.filter((screen) =>
+                draft.menuKeys.includes(screen.key),
+              );
+              let summary = null;
+              if (on && screens.length) {
+                summary =
+                  enabledScreens.length === screens.length
+                    ? 'Todas las pantallas'
+                    : `${enabledScreens.length} de ${screens.length} pantallas`;
+              }
               return (
-                <Stack
+                <Box
                   key={key}
-                  direction="row"
-                  spacing={1.5}
-                  component="label"
                   sx={{
-                    alignItems: 'center',
                     py: 1,
                     borderBottom: '1px solid',
                     borderColor: 'divider',
                     '&:last-of-type': { borderBottom: 0 },
-                    cursor: locked ? 'default' : 'pointer',
                   }}
                 >
-                  <Box
-                    sx={(theme) => ({
-                      width: 32,
-                      height: 32,
-                      borderRadius: '8px',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flex: 'none',
-                      color: on ? 'primary.main' : 'text.secondary',
-                      bgcolor: on ? alpha(theme.palette.primary.main, 0.12) : 'action.hover',
-                    })}
-                  >
-                    <Icon sx={{ fontSize: 18 }} />
-                  </Box>
-                  <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
-                    {menuNames[key] || key}
-                  </Typography>
-                  <Switch checked={on} disabled={locked} onChange={() => toggleMenu(key)} />
-                </Stack>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <Box
+                      sx={(theme) => ({
+                        width: 32,
+                        height: 32,
+                        borderRadius: '8px',
+                        display: 'grid',
+                        placeItems: 'center',
+                        flex: 'none',
+                        color: on ? 'primary.main' : 'text.secondary',
+                        bgcolor: on ? alpha(theme.palette.primary.main, 0.12) : 'action.hover',
+                      })}
+                    >
+                      <Icon sx={{ fontSize: 18 }} />
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography sx={{ fontWeight: 600, fontSize: 14 }}>
+                        {menuNames[key] || key}
+                      </Typography>
+                      {summary && (
+                        <Typography sx={{ fontSize: 12, color: 'text.disabled' }}>
+                          {summary}
+                        </Typography>
+                      )}
+                    </Box>
+                    {definition?.levels && (
+                      <LevelToggle
+                        value={on ? draft.access[key] || 'edit' : null}
+                        disabled={!on || locked || !canEdit}
+                        onChange={(level) => setLevel(key, level)}
+                      />
+                    )}
+                    <Switch
+                      checked={on}
+                      disabled={locked || !canEdit}
+                      onChange={() => toggleMenu(key)}
+                      slotProps={{ input: { 'aria-label': menuNames[key] || key } }}
+                    />
+                  </Stack>
+                  {on && screens.length > 0 && (
+                    <Stack
+                      direction="row"
+                      sx={{ flexWrap: 'wrap', gap: 0.75, pl: { xs: 0, sm: 5.5 }, pt: 1 }}
+                    >
+                      {screens.map((screen) => (
+                        <ScreenChip
+                          key={screen.key}
+                          label={screen.name}
+                          on={draft.menuKeys.includes(screen.key)}
+                          disabled={!canEdit}
+                          onClick={() => toggleScreen(key, screen.key)}
+                        />
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
               );
             })}
           </Box>
@@ -501,14 +701,16 @@ const RolesPage = () => {
             },
           }}
         />
-        <Button
-          variant="outlined"
-          startIcon={<AddIcon />}
-          onClick={() => setAssignOpen(true)}
-          sx={{ whiteSpace: 'nowrap', flex: 'none' }}
-        >
-          Asignar usuarios
-        </Button>
+        {canEdit && (
+          <Button
+            variant="outlined"
+            startIcon={<AddIcon />}
+            onClick={() => setAssignOpen(true)}
+            sx={{ whiteSpace: 'nowrap', flex: 'none' }}
+          >
+            Asignar usuarios
+          </Button>
+        )}
       </Stack>
       {visibleRoleUsers.map((user) => (
         <Stack
@@ -531,17 +733,46 @@ const RolesPage = () => {
               Deshabilitado
             </Typography>
           )}
-          <Button
-            size="small"
-            color="inherit"
-            sx={{ color: 'text.secondary', flex: 'none' }}
-            onClick={(event) => setMoveAnchor({ element: event.currentTarget, user })}
-          >
-            Cambiar rol
-          </Button>
+          {canEdit && (
+            <Button
+              size="small"
+              color="inherit"
+              sx={{ color: 'text.secondary', flex: 'none' }}
+              onClick={(event) => setMoveAnchor({ element: event.currentTarget, user })}
+            >
+              Cambiar rol
+            </Button>
+          )}
         </Stack>
       ))}
       {!visibleRoleUsers.length && <EmptyState icon={<PeopleOutlineIcon />} title="Sin usuarios" />}
+    </Box>
+  );
+
+  const renderActivity = () => (
+    <Box sx={{ px: 2.5, py: 1 }}>
+      {changes.map((change) => (
+        <Box
+          key={change.id}
+          sx={{
+            py: 1.25,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            '&:last-of-type': { borderBottom: 0 },
+          }}
+        >
+          <PersonCell
+            name={change.userName || 'Sistema'}
+            caption={formatChangeTime(change.changeTime)}
+          />
+          <Box sx={{ pl: 5 }}>
+            {change.changes.split('\n').map((line, index) => (
+              <DiffChip key={index} text={line} />
+            ))}
+          </Box>
+        </Box>
+      ))}
+      {!changes.length && <EmptyState title="Sin actividad" />}
     </Box>
   );
 
@@ -570,10 +801,10 @@ const RolesPage = () => {
       >
         <RoleIcon active size={44} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {selectedRole.system ? (
+          {selectedRole.system || !canEdit ? (
             <Typography noWrap sx={{ fontSize: 18, fontWeight: 600 }}>
               {selectedRole.name}
-              <SystemTag />
+              {selectedRole.system && <SystemTag />}
             </Typography>
           ) : (
             <TextField
@@ -592,7 +823,7 @@ const RolesPage = () => {
           <Stack direction="row" spacing={1.75} sx={{ fontSize: 12.5, color: 'text.secondary' }}>
             <span>
               <Box component="b" sx={{ color: 'text.primary', fontWeight: 600 }}>
-                {draft.menuKeys.length}
+                {draft.menuKeys.filter(isModule).length}
               </Box>
               {` de ${totalMenus} módulos`}
             </span>
@@ -602,16 +833,25 @@ const RolesPage = () => {
               </Box>
               {roleUsers.length === 1 ? ' usuario' : ' usuarios'}
             </span>
+            {lastChange && (
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                {`Editado ${dayjs(lastChange.changeTime).format('DD/MM HH:mm')}${
+                  lastChange.userName ? ` · ${lastChange.userName}` : ''
+                }`}
+              </Box>
+            )}
           </Stack>
         </Box>
-        <Tooltip title="Más acciones">
-          <IconButton
-            aria-label="Más acciones"
-            onClick={(event) => setActionsAnchor(event.currentTarget)}
-          >
-            <MoreVertIcon />
-          </IconButton>
-        </Tooltip>
+        {canEdit && (
+          <Tooltip title="Más acciones">
+            <IconButton
+              aria-label="Más acciones"
+              onClick={(event) => setActionsAnchor(event.currentTarget)}
+            >
+              <MoreVertIcon />
+            </IconButton>
+          </Tooltip>
+        )}
       </Stack>
 
       <Tabs
@@ -625,11 +865,14 @@ const RolesPage = () => {
           label={`Usuarios · ${roleUsers.length}`}
           sx={{ minHeight: 44, textTransform: 'none' }}
         />
+        <Tab value="activity" label="Actividad" sx={{ minHeight: 44, textTransform: 'none' }} />
       </Tabs>
 
-      {tab === 'permissions' ? renderPermissions() : renderUsers()}
+      {tab === 'permissions' && renderPermissions()}
+      {tab === 'users' && renderUsers()}
+      {tab === 'activity' && renderActivity()}
 
-      {dirty && (
+      {dirty && canEdit && (
         <Stack
           direction="row"
           spacing={1}
@@ -671,17 +914,19 @@ const RolesPage = () => {
           <Typography sx={{ flex: 1, fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>
             Roles y permisos
           </Typography>
-          <Button
-            variant="contained"
-            disableElevation
-            startIcon={<AddIcon />}
-            onClick={() => {
-              setCreateName('');
-              setCreateOpen(true);
-            }}
-          >
-            Nuevo rol
-          </Button>
+          {canEdit && (
+            <Button
+              variant="contained"
+              disableElevation
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setCreateName('');
+                setCreateOpen(true);
+              }}
+            >
+              Nuevo rol
+            </Button>
+          )}
         </Stack>
 
         <Box

@@ -76,7 +76,7 @@ import MonitoringMenu from './MonitoringMenu';
 import exportExcel from '../common/util/exportExcel';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import useCompactTableStyles from '../common/theme/compactTableStyles';
-import { useRestriction } from '../common/util/permissions';
+import { useMenuAccess, useMenuEdit, useRestriction } from '../common/util/permissions';
 import { iconByType, severityColors } from '../common/components/AlertPopupStack';
 import AlertAttendPanel from './alerts/AlertAttendPanel';
 import AlertEventCard from './alerts/AlertEventCard';
@@ -570,7 +570,12 @@ const MonitoringAlertsPage = () => {
   const compactDetail = useMediaQuery('(max-width:1199px)');
   const realtimeAlertEvents = useSelector((state) => state.alertEvents.items);
   const user = useSelector((state) => state.session.user);
-  const readonly = useRestriction('readonly');
+  const tabRealtime = useMenuAccess('alerts.realtime');
+  const tabHistory = useMenuAccess('alerts.history');
+  const tabConfig = useMenuAccess('alerts.config');
+  // Con nivel «Ver» no se atienden alertas ni se modifica la configuración.
+  const alertsEdit = useMenuEdit('alerts');
+  const readonly = useRestriction('readonly') || !alertsEdit;
   const [searchParams, setSearchParams] = useSearchParams();
   const attendParam = Number(searchParams.get('attend')) || 0;
   const [attendNotice, setAttendNotice] = useState(null);
@@ -585,7 +590,9 @@ const MonitoringAlertsPage = () => {
   const [item, setItem] = useState(emptyAlert);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState(() =>
+    Math.max(0, [tabRealtime, tabHistory, tabConfig].indexOf(true)),
+  );
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [filters, setFilters] = useState({
     search: '',
@@ -2889,21 +2896,23 @@ const MonitoringAlertsPage = () => {
                 Alertas
               </Typography>
             </Box>
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<AddIcon />}
-              onClick={openNew}
-              sx={{
-                minHeight: 36,
-                borderRadius: '10px',
-                borderColor: 'divider',
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Nueva alerta
-            </Button>
+            {!readonly && tabConfig && (
+              <Button
+                variant="outlined"
+                color="inherit"
+                startIcon={<AddIcon />}
+                onClick={openNew}
+                sx={{
+                  minHeight: 36,
+                  borderRadius: '10px',
+                  borderColor: 'divider',
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Nueva alerta
+              </Button>
+            )}
           </Stack>
           <Tabs
             value={activeTab}
@@ -2912,34 +2921,37 @@ const MonitoringAlertsPage = () => {
             scrollButtons="auto"
             sx={{ mt: 0.5, minHeight: 42, '& .MuiTab-root': { minHeight: 42, fontWeight: 700 } }}
           >
-            <Tab
-              iconPosition="end"
-              icon={
-                eventKpis.pending ? (
-                  <Box
-                    component="span"
-                    sx={{
-                      fontSize: 11,
-                      fontWeight: 800,
-                      color: '#fff',
-                      bgcolor: 'error.main',
-                      borderRadius: 999,
-                      px: 0.75,
-                      lineHeight: '18px',
-                    }}
-                  >
-                    {eventKpis.pending}
-                  </Box>
-                ) : undefined
-              }
-              label="En tiempo real"
-            />
-            <Tab label="Historial" />
-            <Tab label="Configuración" />
+            {tabRealtime && (
+              <Tab
+                value={0}
+                iconPosition="end"
+                icon={
+                  eventKpis.pending ? (
+                    <Box
+                      component="span"
+                      sx={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: '#fff',
+                        bgcolor: 'error.main',
+                        borderRadius: 999,
+                        px: 0.75,
+                        lineHeight: '18px',
+                      }}
+                    >
+                      {eventKpis.pending}
+                    </Box>
+                  ) : undefined
+                }
+                label="En tiempo real"
+              />
+            )}
+            {tabHistory && <Tab value={1} label="Historial" />}
+            {tabConfig && <Tab value={2} label="Configuración" />}
           </Tabs>
         </Paper>
 
-        {activeTab === 0 && (
+        {activeTab === 0 && tabRealtime && (
           <>
             <Paper
               elevation={0}
@@ -2981,9 +2993,9 @@ const MonitoringAlertsPage = () => {
           </>
         )}
 
-        {activeTab === 1 && <>{renderHistory()}</>}
+        {activeTab === 1 && tabHistory && <>{renderHistory()}</>}
 
-        {activeTab === 2 && (
+        {activeTab === 2 && tabConfig && (
           <>
             <Paper
               elevation={0}
@@ -3240,30 +3252,34 @@ const MonitoringAlertsPage = () => {
                         </TableCell>
                         <TableCell>{formatDateTime(alert.updatedAt)}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                          <Tooltip title="Editar">
-                            <IconButton size="small" onClick={() => openEdit(alert)}>
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Duplicar">
-                            <IconButton size="small" onClick={() => handleDuplicate(alert)}>
-                              <ContentCopyIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title={alert.active ? 'Inactivar' : 'Activar'}>
-                            <IconButton size="small" onClick={() => handleToggleActive(alert)}>
-                              <PowerSettingsNewIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Eliminar">
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => setAlertToDelete(alert)}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
+                          {!readonly && (
+                            <>
+                              <Tooltip title="Editar">
+                                <IconButton size="small" onClick={() => openEdit(alert)}>
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Duplicar">
+                                <IconButton size="small" onClick={() => handleDuplicate(alert)}>
+                                  <ContentCopyIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title={alert.active ? 'Inactivar' : 'Activar'}>
+                                <IconButton size="small" onClick={() => handleToggleActive(alert)}>
+                                  <PowerSettingsNewIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Eliminar">
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  onClick={() => setAlertToDelete(alert)}
+                                >
+                                  <DeleteIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            </>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

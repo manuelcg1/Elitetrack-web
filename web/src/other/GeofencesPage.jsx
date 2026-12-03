@@ -26,6 +26,8 @@ import BackIcon from '../common/components/BackIcon';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import KmlImportDialog from './KmlImportDialog';
 import { parseKml } from './kmlImport';
+import MapGeofence from '../map/MapGeofence';
+import { useGeofenceEdit } from '../common/util/permissions';
 
 const MAX_GEOFENCE_NAME_LENGTH = 128;
 
@@ -70,6 +72,7 @@ const GeofencesPage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const t = useTranslation();
+  const canEdit = useGeofenceEdit();
   const [searchParams] = useSearchParams();
 
   const folderId = Number(searchParams.get('folderId') || 0);
@@ -211,20 +214,22 @@ const GeofencesPage = () => {
             <Typography variant="h6" className={classes.title}>
               {t('sharedGeofences')}
             </Typography>
-            <label htmlFor="upload-geofence">
-              <input
-                accept=".gpx,.kml"
-                id="upload-geofence"
-                type="file"
-                className={classes.fileInput}
-                onChange={handleFile}
-              />
-              <IconButton edge="end" component="span" onClick={() => {}}>
-                <Tooltip title={t('sharedUpload')}>
-                  <UploadFileIcon />
-                </Tooltip>
-              </IconButton>
-            </label>
+            {canEdit && (
+              <label htmlFor="upload-geofence">
+                <input
+                  accept=".gpx,.kml"
+                  id="upload-geofence"
+                  type="file"
+                  className={classes.fileInput}
+                  onChange={handleFile}
+                />
+                <IconButton edge="end" component="span" onClick={() => {}}>
+                  <Tooltip title={t('sharedUpload')}>
+                    <UploadFileIcon />
+                  </Tooltip>
+                </IconButton>
+              </label>
+            )}
           </Toolbar>
           <Divider />
           {circleMode ? (
@@ -309,14 +314,18 @@ const GeofencesPage = () => {
 
         <div className={classes.mapContainer}>
           <MapView>
-            <MapGeofenceEdit
-              selectedGeofenceId={selectedGeofenceId}
-              folderId={folderId}
-              geofenceType={circleMode ? 'circle' : geofenceType}
-              circleCenter={circleCenter}
-              circleRadius={circleRadius}
-              onCircleCenterChange={setCircleCenter}
-            />
+            {canEdit ? (
+              <MapGeofenceEdit
+                selectedGeofenceId={selectedGeofenceId}
+                folderId={folderId}
+                geofenceType={circleMode ? 'circle' : geofenceType}
+                circleCenter={circleCenter}
+                circleRadius={circleRadius}
+                onCircleCenterChange={setCircleCenter}
+              />
+            ) : (
+              <MapGeofence />
+            )}
           </MapView>
           <MapScale />
           <MapCurrentLocation />
