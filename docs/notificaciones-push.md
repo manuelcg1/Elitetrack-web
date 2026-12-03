@@ -33,14 +33,25 @@ a Telegram y a SMS; la parte HTML se usa en el correo.
 cd /home/elitetrack/traccar
 bash deploy.sh frontend    # web + plantillas, sin reiniciar Traccar
 bash deploy.sh templates   # solo plantillas y traducciones
-bash deploy.sh backend     # plantillas + JAR + reinicio de Traccar
+bash deploy.sh backend     # plantillas + schema + JAR + reinicio de Traccar
 ```
+
+`backend` también copia `schema/` a `/opt/traccar/schema`: Liquibase lee de ahí los cambios de base
+de datos al arrancar. Antes guarda `tracker-server.jar.bak-deploy-AAAAMMDD_HHMMSS` y
+`schema-backup-deploy-AAAAMMDD_HHMMSS.tar.gz` en `/opt/traccar` (conserva los 5 más recientes).
+Respalda la base de datos antes de un despliegue que traiga cambios en `schema/`.
 
 Antes de reemplazar la web guarda `/opt/traccar/web-backup-deploy-AAAAMMDD_HHMMSS.tar.gz`
 (conserva los 5 más recientes). Para volver atrás:
 
 ```bash
 cd /opt/traccar && sudo rm -rf web/* && sudo tar -xzf web-backup-deploy-AAAAMMDD_HHMMSS.tar.gz
+```
+
+Para volver al JAR anterior:
+
+```bash
+sudo cp -p /opt/traccar/tracker-server.jar.bak-deploy-AAAAMMDD_HHMMSS /opt/traccar/tracker-server.jar && sudo systemctl restart traccar
 ```
 
 ## Configuración por equipo FMC130

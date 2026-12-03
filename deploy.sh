@@ -3,7 +3,7 @@
 # deploy.sh — Script de actualización de EliteTrack en producción
 # Uso: ./deploy.sh [frontend|backend|templates|all]
 #   frontend  → web en /opt/traccar/web + plantillas
-#   backend   → JAR + plantillas + reinicio de Traccar
+#   backend   → JAR + schema + plantillas + reinicio de Traccar
 #   templates → solo plantillas de notificación y traducciones
 # ─────────────────────────────────────────────────────────────
 
@@ -16,7 +16,9 @@ JAR_DIR="/opt/traccar"
 DIST_DIR="$JAR_DIR/web"
 # Traccar busca templates/ en su WorkingDirectory (/opt/traccar)
 TEMPLATES_DIR="$JAR_DIR/templates"
-# Cantidad de respaldos de la web que se conservan
+# Cambios de base de datos (Liquibase) que se aplican al arrancar Traccar
+SCHEMA_DIR="$JAR_DIR/schema"
+# Cantidad de respaldos (web, JAR y schema) que se conservan
 BACKUP_KEEP=5
 
 # ── Archivos de producción que NUNCA deben sobreescribirse ────
@@ -132,6 +134,22 @@ deploy_backend() {
     cd "$PROJECT_DIR"
 
     ./gradlew clean jar || error "Falló ./gradlew jar"
+
+    local stamp
+    stamp=$(date +%Y%m%d_%H%M%S)
+
+    info "Respaldando JAR y schema publicados..."
+    sudo cp -p "$JAR_DIR/tracker-server.jar" "$JAR_DIR/tracker-server.jar.bak-deploy-$stamp"
+    sudo tar -czf "$JAR_DIR/schema-backup-deploy-$stamp.tar.gz" -C "$JAR_DIR" schema
+    log "Respaldo: tracker-server.jar.bak-deploy-$stamp y schema-backup-deploy-$stamp.tar.gz"
+    ls -1t "$JAR_DIR"/tracker-server.jar.bak-deploy-* 2>/dev/null | tail -n +$((BACKUP_KEEP + 1)) | xargs -r sudo rm -f
+    ls -1t "$JAR_DIR"/schema-backup-deploy-*.tar.gz 2>/dev/null | tail -n +$((BACKUP_KEEP + 1)) | xargs -r sudo rm -f
+
+    # Liquibase lee database.changelog (./schema/changelog-master.xml en /opt/traccar):
+    # sin copiar schema/, los cambios de base de datos nuevos no se aplican al arrancar.
+    info "Actualizando schema en $SCHEMA_DIR..."
+    sudo mkdir -p "$SCHEMA_DIR"
+    sudo cp -r schema/. "$SCHEMA_DIR/"
 
     info "Actualizando JAR en producción..."
     sudo cp target/tracker-server.jar "$JAR_DIR/"
