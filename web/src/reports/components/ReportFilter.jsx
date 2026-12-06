@@ -45,6 +45,7 @@ const ReportFilter = ({
   loading,
   wrap,
   vertical,
+  noPeriod,
 }) => {
   const { classes, cx } = useReportStyles();
   const t = useTranslation();
@@ -128,6 +129,15 @@ const ReportFilter = ({
   }
 
   const showReport = () => {
+    if (noPeriod) {
+      // Sin período: cada consulta usa el momento actual, así «Mostrar» siempre refresca.
+      const newParams = new URLSearchParams(searchParams);
+      const now = dayjs().toISOString();
+      newParams.set('from', now);
+      newParams.set('to', now);
+      setSearchParams(newParams, { replace: true });
+      return;
+    }
     let selectedFrom;
     let selectedTo;
     switch (period) {
@@ -242,7 +252,7 @@ const ReportFilter = ({
           />
         </div>
       )}
-      {selectedOption !== 'schedule' ? (
+      {!noPeriod && selectedOption !== 'schedule' ? (
         <>
           <div className={classes.filterPeriod}>
             <FormControl fullWidth size="small">
@@ -287,25 +297,27 @@ const ReportFilter = ({
           )}
         </>
       ) : (
-        <>
-          <div className={classes.filterItem}>
-            <TextField
-              value={description || ''}
-              onChange={(event) => setDescription(event.target.value)}
-              label={t('sharedDescription')}
-              fullWidth
-            />
-          </div>
-          <div className={classes.filterItem}>
-            <SelectField
-              value={calendarId}
-              onChange={(event) => setCalendarId(Number(event.target.value))}
-              endpoint="/api/calendars"
-              label={t('sharedCalendar')}
-              fullWidth
-            />
-          </div>
-        </>
+        selectedOption === 'schedule' && (
+          <>
+            <div className={classes.filterItem}>
+              <TextField
+                value={description || ''}
+                onChange={(event) => setDescription(event.target.value)}
+                label={t('sharedDescription')}
+                fullWidth
+              />
+            </div>
+            <div className={classes.filterItem}>
+              <SelectField
+                value={calendarId}
+                onChange={(event) => setCalendarId(Number(event.target.value))}
+                endpoint="/api/calendars"
+                label={t('sharedCalendar')}
+                fullWidth
+              />
+            </div>
+          </>
+        )
       )}
       {children}
       <div className={classes.filterAction}>

@@ -28,6 +28,7 @@ const ReplayPage = lazy(() => import('./other/ReplayPage'));
 const GeofencesPage = lazy(() => import('./other/GeofencesPage'));
 
 // Reportes
+const LatestPositionReportPage = lazy(() => import('./reports/LatestPositionReportPage'));
 const CombinedReportPage = lazy(() => import('./reports/CombinedReportPage'));
 const PositionsReportPage = lazy(() => import('./reports/PositionsReportPage'));
 const EventReportPage = lazy(() => import('./reports/EventReportPage'));
@@ -236,6 +237,7 @@ const Navigation = () => {
           </Route>
 
           <Route path="reports" element={<MenuRoute keys={['reports']} />}>
+            <Route path="latest" element={<LatestPositionReportPage />} />
             <Route path="combined" element={<CombinedReportPage />} />
             <Route path="chart" element={<ChartReportPage />} />
             <Route path="events" element={<EventReportPage />} />

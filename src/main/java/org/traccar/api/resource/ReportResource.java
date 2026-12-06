@@ -20,6 +20,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.Context;
 import org.traccar.api.SimpleObjectResource;
 import org.traccar.helper.LogAction;
+import org.traccar.helper.model.DeviceUtil;
+import org.traccar.model.Device;
 import org.traccar.model.Event;
 import org.traccar.model.Position;
 import org.traccar.model.Report;
@@ -36,10 +38,14 @@ import org.traccar.reports.common.ReportExecutor;
 import org.traccar.reports.common.ReportMailer;
 import org.traccar.reports.model.CombinedReportItem;
 import org.traccar.reports.model.GeofenceReportItem;
+import org.traccar.reports.model.LatestPositionItem;
 import org.traccar.reports.model.StopReportItem;
 import org.traccar.reports.model.SummaryReportItem;
 import org.traccar.reports.model.TripReportItem;
 import org.traccar.storage.StorageException;
+import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Condition;
+import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -54,8 +60,12 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Path("reports")
@@ -215,6 +225,38 @@ public class ReportResource extends SimpleObjectResource<Report> {
             @QueryParam("to") Date to,
             @PathParam("type") String type) throws StorageException {
         return getEventsExcel(deviceIds, groupIds, types, alarms, from, to, type.equals("mail"));
+    }
+
+    /** Última posición conocida de los vehículos elegidos (todos los accesibles si no se elige ninguno). */
+    @Path("latest")
+    @GET
+    public Collection<LatestPositionItem> getLatest(
+            @QueryParam("deviceId") List<Long> deviceIds,
+            @QueryParam("groupId") List<Long> groupIds) throws StorageException {
+        permissionsService.checkRestriction(getUserId(), UserRestrictions::getDisableReports);
+        Collection<Device> devices = DeviceUtil.getAccessibleDevices(storage, getUserId(), deviceIds, groupIds);
+        Set<Long> positionIds = devices.stream()
+                .map(Device::getPositionId)
+                .filter((id) -> id > 0)
+                .collect(Collectors.toSet());
+        Map<Long, Position> positions = positionIds.isEmpty() ? Map.of() : storage.getObjects(
+                Position.class, new Request(new Columns.All(), new Condition.LatestPositions()))
+                .stream()
+                .filter((position) -> positionIds.contains(position.getId()))
+                .collect(Collectors.toMap(Position::getDeviceId, (position) -> position, (a, b) -> a));
+        return devices.stream()
+                .sorted(Comparator.comparing(Device::getName, String.CASE_INSENSITIVE_ORDER))
+                .map((device) -> {
+                    LatestPositionItem item = new LatestPositionItem();
+                    item.setDeviceId(device.getId());
+                    item.setDeviceName(device.getName());
+                    item.setGroupId(device.getGroupId());
+                    item.setMotion(device.getMotionState());
+                    item.setMotionTime(device.getMotionTime());
+                    item.setPosition(positions.get(device.getId()));
+                    return item;
+                })
+                .toList();
     }
 
     @Path("geofences")
