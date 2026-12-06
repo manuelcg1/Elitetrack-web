@@ -41,6 +41,7 @@ public final class MenuKeys {
         MODULES.put(ROLES, "Roles y permisos");
 
         screens(REPORTS,
+                "latest", "Última posición",
                 "combined", "Combinado",
                 "events", "Eventos",
                 "geofences", "Geocercas",

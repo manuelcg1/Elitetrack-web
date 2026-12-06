@@ -1,5 +1,6 @@
 // Pantalla del rol (módulo.pantalla) que corresponde a cada ruta.
 const screenRoutes = [
+  [/^\/reports\/latest/, 'reports.latest'],
   [/^\/reports\/combined/, 'reports.combined'],
   [/^\/reports\/events/, 'reports.events'],
   [/^\/reports\/geofences/, 'reports.geofences'],
@@ -31,6 +32,7 @@ export const screenForPath = (pathname) =>
 export const hasMenuKey = (user, key) => user?.menuKeys?.includes(key) ?? !!user?.administrator;
 
 const reportPaths = [
+  ['latest', '/reports/latest'],
   ['combined', '/reports/combined'],
   ['events', '/reports/events'],
   ['geofences', '/reports/geofences'],

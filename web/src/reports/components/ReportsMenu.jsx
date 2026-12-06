@@ -1,5 +1,6 @@
-import { Divider, List } from '@mui/material';
 import StarIcon from '@mui/icons-material/Star';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
+import DescriptionIcon from '@mui/icons-material/Description';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import PauseCircleFilledIcon from '@mui/icons-material/PauseCircleFilled';
 import PlayCircleFilledIcon from '@mui/icons-material/PlayCircleFilled';
@@ -17,7 +18,7 @@ import { useSelector } from 'react-redux';
 import { hasMenuKey } from '../../common/util/screens';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import { useAdministrator, useRestriction } from '../../common/util/permissions';
-import MenuItem from '../../common/components/MenuItem';
+import SideMenu from '../../common/components/SideMenu';
 import { COMPACT_DESKTOP_DRAWER_WIDTH } from '../../common/theme/navigation';
 
 const ReportsMenu = () => {
@@ -50,117 +51,64 @@ const ReportsMenu = () => {
     return search ? `${path}?${search}` : path;
   };
 
-  return (
-    <>
-      <List>
-        {screen('combined') && (
-          <MenuItem
-            title={t('reportCombined')}
-            link={buildLink('/reports/combined')}
-            icon={<StarIcon />}
-            selected={location.pathname === '/reports/combined'}
-          />
-        )}
-        {screen('events') && (
-          <MenuItem
-            title={t('reportEvents')}
-            link={buildLink('/reports/events')}
-            icon={<NotificationsActiveIcon />}
-            selected={location.pathname === '/reports/events'}
-          />
-        )}
-        {screen('geofences') && (
-          <MenuItem
-            title={t('sharedGeofences')}
-            link={buildLink('/reports/geofences')}
-            icon={<PlaceIcon />}
-            selected={location.pathname === '/reports/geofences'}
-          />
-        )}
-        {screen('trips') && (
-          <MenuItem
-            title={t('reportTrips')}
-            link={buildLink('/reports/trips')}
-            icon={<PlayCircleFilledIcon />}
-            selected={location.pathname === '/reports/trips'}
-          />
-        )}
-        {screen('stops') && (
-          <MenuItem
-            title={t('reportStops')}
-            link={buildLink('/reports/stops')}
-            icon={<PauseCircleFilledIcon />}
-            selected={location.pathname === '/reports/stops'}
-          />
-        )}
-        {screen('summary') && (
-          <MenuItem
-            title={t('reportSummary')}
-            link={buildLink('/reports/summary')}
-            icon={<FormatListBulletedIcon />}
-            selected={location.pathname === '/reports/summary'}
-          />
-        )}
-        {screen('chart') && (
-          <MenuItem
-            title={t('reportChart')}
-            link={buildLink('/reports/chart')}
-            icon={<TrendingUpIcon />}
-            selected={location.pathname === '/reports/chart'}
-          />
-        )}
-        {screen('replay') && (
-          <MenuItem title={t('reportReplay')} link={buildLink('/replay')} icon={<RouteIcon />} />
-        )}
-        {screen('route') && (
-          <MenuItem
-            title={t('reportPositions')}
-            link={buildLink('/reports/route')}
-            icon={<TimelineIcon />}
-            selected={location.pathname === '/reports/route'}
-          />
-        )}
-      </List>
-      <Divider />
-      <List>
-        {screen('logs') && (
-          <MenuItem
-            title={t('sharedLogs')}
-            link="/reports/logs"
-            icon={<NotesIcon />}
-            selected={location.pathname === '/reports/logs'}
-          />
-        )}
-        {!readonly && screen('scheduled') && (
-          <MenuItem
-            title={t('reportScheduled')}
-            link="/reports/scheduled"
-            icon={<EventRepeatIcon />}
-            selected={location.pathname === '/reports/scheduled'}
-          />
-        )}
-        {admin && screen('statistics') && (
-          <MenuItem
-            title={t('statisticsTitle')}
-            link="/reports/statistics"
-            icon={<BarChartIcon />}
-            selected={location.pathname === '/reports/statistics'}
-          />
-        )}
-        {admin && screen('audit') && (
-          <MenuItem
-            title={t('reportAudit')}
-            link="/reports/audit"
-            icon={<VerifiedUserIcon />}
-            selected={location.pathname === '/reports/audit'}
-          />
-        )}
-      </List>
-    </>
-  );
+  // Los reportes por vehículo conservan la selección del filtro al cambiar de reporte.
+  const item = (key, title, path, icon, keepFilter = true) =>
+    screen(key) && {
+      key,
+      title,
+      link: keepFilter ? buildLink(path) : path,
+      icon,
+      selected: location.pathname === path,
+    };
+
+  const sections = [
+    {
+      key: 'location',
+      title: 'Ubicación',
+      items: [
+        item('latest', t('reportLatestPosition'), '/reports/latest', <MyLocationIcon />),
+        item('route', t('reportPositions'), '/reports/route', <TimelineIcon />),
+        item('replay', t('reportReplay'), '/replay', <RouteIcon />),
+      ],
+    },
+    {
+      key: 'activity',
+      title: 'Actividad',
+      items: [
+        item('combined', t('reportCombined'), '/reports/combined', <StarIcon />),
+        item('events', t('reportEvents'), '/reports/events', <NotificationsActiveIcon />),
+        item('geofences', t('sharedGeofences'), '/reports/geofences', <PlaceIcon />),
+        item('trips', t('reportTrips'), '/reports/trips', <PlayCircleFilledIcon />),
+        item('stops', t('reportStops'), '/reports/stops', <PauseCircleFilledIcon />),
+      ],
+    },
+    {
+      key: 'analysis',
+      title: 'Análisis',
+      items: [
+        item('summary', t('reportSummary'), '/reports/summary', <FormatListBulletedIcon />),
+        item('chart', t('reportChart'), '/reports/chart', <TrendingUpIcon />),
+      ],
+    },
+    {
+      key: 'management',
+      title: 'Gestión',
+      items: [
+        item('logs', t('sharedLogs'), '/reports/logs', <NotesIcon />, false),
+        !readonly &&
+          item('scheduled', t('reportScheduled'), '/reports/scheduled', <EventRepeatIcon />, false),
+        admin &&
+          item('statistics', t('statisticsTitle'), '/reports/statistics', <BarChartIcon />, false),
+        admin && item('audit', t('reportAudit'), '/reports/audit', <VerifiedUserIcon />, false),
+      ],
+    },
+  ].map((section) => ({ ...section, items: section.items.filter(Boolean) }));
+
+  return <SideMenu sections={sections} />;
 };
 
 ReportsMenu.desktopDrawerWidth = COMPACT_DESKTOP_DRAWER_WIDTH;
 ReportsMenu.compactDesktopMenu = true;
+ReportsMenu.icon = DescriptionIcon;
 
 export default ReportsMenu;
