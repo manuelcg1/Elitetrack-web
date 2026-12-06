@@ -1,4 +1,3 @@
-import { Divider, List } from '@mui/material';
 import TuneIcon from '@mui/icons-material/Tune';
 import DrawIcon from '@mui/icons-material/Draw';
 import NotificationsIcon from '@mui/icons-material/Notifications';
@@ -22,7 +21,7 @@ import { hasMenuKey } from '../../common/util/screens';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import { useAdministrator, useManager, useRestriction } from '../../common/util/permissions';
 import useFeatures from '../../common/util/useFeatures';
-import MenuItem from '../../common/components/MenuItem';
+import SideMenu from '../../common/components/SideMenu';
 import { COMPACT_DESKTOP_DRAWER_WIDTH } from '../../common/theme/navigation';
 
 const SettingsMenu = () => {
@@ -40,153 +39,151 @@ const SettingsMenu = () => {
   const user = useSelector((state) => state.session.user);
   const screen = (key) => hasMenuKey(user, `settings.${key}`);
 
-  return (
-    <>
-      <List>
-        <MenuItem
-          title={t('sharedPreferences')}
-          link="/settings/preferences"
-          icon={<TuneIcon />}
-          selected={location.pathname === '/settings/preferences'}
-        />
-        {!readonly && (
-          <>
-            {screen('notifications') && (
-              <MenuItem
-                title={t('sharedNotifications')}
-                link="/settings/notifications"
-                icon={<NotificationsIcon />}
-                selected={location.pathname.startsWith('/settings/notification')}
-              />
-            )}
-            <MenuItem
-              title={t('settingsUser')}
-              link={`/settings/user/${userId}`}
-              icon={<PersonIcon />}
-              selected={location.pathname === `/settings/user/${userId}`}
-            />
-            {screen('devices') && (
-              <MenuItem
-                title={t('deviceTitle')}
-                link="/settings/devices"
-                icon={<DnsIcon />}
-                selected={location.pathname.startsWith('/settings/device')}
-              />
-            )}
-            <MenuItem
-              title={t('sharedGeofences')}
-              link="/geofences"
-              icon={<DrawIcon />}
-              selected={location.pathname.startsWith('/settings/geofence')}
-            />
-            {!features.disableGroups && screen('groups') && (
-              <MenuItem
-                title={t('settingsGroups')}
-                link="/settings/groups"
-                icon={<FolderIcon />}
-                selected={location.pathname.startsWith('/settings/group')}
-              />
-            )}
-            {!features.disableDrivers && screen('drivers') && (
-              <MenuItem
-                title={t('sharedDrivers')}
-                link="/settings/drivers"
-                icon={<PersonIcon />}
-                selected={location.pathname.startsWith('/settings/driver')}
-              />
-            )}
-            {!features.disableCalendars && screen('calendars') && (
-              <MenuItem
-                title={t('sharedCalendars')}
-                link="/settings/calendars"
-                icon={<TodayIcon />}
-                selected={location.pathname.startsWith('/settings/calendar')}
-              />
-            )}
-            {!features.disableComputedAttributes && screen('attributes') && (
-              <MenuItem
-                title={t('sharedComputedAttributes')}
-                link="/settings/attributes"
-                icon={<CalculateIcon />}
-                selected={location.pathname.startsWith('/settings/attribute')}
-              />
-            )}
-            {!features.disableMaintenance && screen('maintenance') && (
-              <MenuItem
-                title={t('sharedMaintenance')}
-                link="/settings/maintenances"
-                icon={<BuildIcon />}
-                selected={location.pathname.startsWith('/settings/maintenance')}
-              />
-            )}
-            {!features.disableSavedCommands && screen('commands') && (
-              <MenuItem
-                title={t('sharedSavedCommands')}
-                link="/settings/commands"
-                icon={<SendIcon />}
-                selected={location.pathname.startsWith('/settings/command')}
-              />
-            )}
-          </>
-        )}
-        {billingLink && (
-          <MenuItem title={t('userBilling')} link={billingLink} icon={<PaymentIcon />} />
-        )}
-        {supportLink && (
-          <MenuItem title={t('settingsSupport')} link={supportLink} icon={<HelpIcon />} />
-        )}
-      </List>
-      {manager && (
-        <>
-          <Divider />
-          <List>
-            <MenuItem
-              title={t('serverAnnouncement')}
-              link="/settings/announcement"
-              icon={<CampaignIcon />}
-              selected={location.pathname === '/settings/announcement'}
-            />
-            {admin && (
-              <>
-                <MenuItem
-                  title={t('settingsServer')}
-                  link="/settings/server"
-                  icon={<SettingsIcon />}
-                  selected={location.pathname === '/settings/server'}
-                />
-                <MenuItem
-                  title="Integraciones · Telegram"
-                  link="/settings/integrations/telegram"
-                  icon={<TelegramIcon />}
-                  selected={location.pathname === '/settings/integrations/telegram'}
-                />
-                <MenuItem
-                  title="Retención de datos"
-                  link="/settings/retention"
-                  icon={<DeleteSweepIcon />}
-                  selected={location.pathname === '/settings/retention'}
-                />
-              </>
-            )}
-            {screen('users') && (
-              <MenuItem
-                title={t('settingsUsers')}
-                link="/settings/users"
-                icon={<PeopleIcon />}
-                selected={
-                  location.pathname.startsWith('/settings/user') &&
-                  location.pathname !== `/settings/user/${userId}`
-                }
-              />
-            )}
-          </List>
-        </>
-      )}
-    </>
-  );
+  const path = location.pathname;
+  const item = (key, title, link, icon, selected = path === link) => ({
+    key,
+    title,
+    link,
+    icon,
+    selected,
+  });
+
+  const sections = [
+    {
+      key: 'account',
+      title: 'Mi cuenta',
+      items: [
+        item('preferences', t('sharedPreferences'), '/settings/preferences', <TuneIcon />),
+        !readonly &&
+          screen('notifications') &&
+          item(
+            'notifications',
+            t('sharedNotifications'),
+            '/settings/notifications',
+            <NotificationsIcon />,
+            path.startsWith('/settings/notification'),
+          ),
+        !readonly && item('user', t('settingsUser'), `/settings/user/${userId}`, <PersonIcon />),
+        billingLink && item('billing', t('userBilling'), billingLink, <PaymentIcon />, false),
+        supportLink && item('support', t('settingsSupport'), supportLink, <HelpIcon />, false),
+      ],
+    },
+    {
+      key: 'fleet',
+      title: 'Flota',
+      items: readonly
+        ? []
+        : [
+            screen('devices') &&
+              item(
+                'devices',
+                t('deviceTitle'),
+                '/settings/devices',
+                <DnsIcon />,
+                path.startsWith('/settings/device'),
+              ),
+            item(
+              'geofences',
+              t('sharedGeofences'),
+              '/geofences',
+              <DrawIcon />,
+              path.startsWith('/settings/geofence'),
+            ),
+            !features.disableGroups &&
+              screen('groups') &&
+              item(
+                'groups',
+                t('settingsGroups'),
+                '/settings/groups',
+                <FolderIcon />,
+                path.startsWith('/settings/group'),
+              ),
+            !features.disableDrivers &&
+              screen('drivers') &&
+              item(
+                'drivers',
+                t('sharedDrivers'),
+                '/settings/drivers',
+                <PersonIcon />,
+                path.startsWith('/settings/driver'),
+              ),
+            !features.disableCalendars &&
+              screen('calendars') &&
+              item(
+                'calendars',
+                t('sharedCalendars'),
+                '/settings/calendars',
+                <TodayIcon />,
+                path.startsWith('/settings/calendar'),
+              ),
+            !features.disableComputedAttributes &&
+              screen('attributes') &&
+              item(
+                'attributes',
+                t('sharedComputedAttributes'),
+                '/settings/attributes',
+                <CalculateIcon />,
+                path.startsWith('/settings/attribute'),
+              ),
+            !features.disableMaintenance &&
+              screen('maintenance') &&
+              item(
+                'maintenance',
+                t('sharedMaintenance'),
+                '/settings/maintenances',
+                <BuildIcon />,
+                path.startsWith('/settings/maintenance'),
+              ),
+            !features.disableSavedCommands &&
+              screen('commands') &&
+              item(
+                'commands',
+                t('sharedSavedCommands'),
+                '/settings/commands',
+                <SendIcon />,
+                path.startsWith('/settings/command'),
+              ),
+          ],
+    },
+    {
+      key: 'admin',
+      title: 'Administración',
+      items: manager
+        ? [
+            item(
+              'announcement',
+              t('serverAnnouncement'),
+              '/settings/announcement',
+              <CampaignIcon />,
+            ),
+            admin && item('server', t('settingsServer'), '/settings/server', <SettingsIcon />),
+            admin &&
+              item(
+                'telegram',
+                'Integraciones · Telegram',
+                '/settings/integrations/telegram',
+                <TelegramIcon />,
+              ),
+            admin &&
+              item('retention', 'Retención de datos', '/settings/retention', <DeleteSweepIcon />),
+            screen('users') &&
+              item(
+                'users',
+                t('settingsUsers'),
+                '/settings/users',
+                <PeopleIcon />,
+                path.startsWith('/settings/user') && path !== `/settings/user/${userId}`,
+              ),
+          ]
+        : [],
+    },
+  ].map((section) => ({ ...section, items: section.items.filter(Boolean) }));
+
+  return <SideMenu sections={sections} />;
 };
 
 SettingsMenu.desktopDrawerWidth = COMPACT_DESKTOP_DRAWER_WIDTH;
 SettingsMenu.compactDesktopMenu = true;
+SettingsMenu.icon = SettingsIcon;
 
 export default SettingsMenu;

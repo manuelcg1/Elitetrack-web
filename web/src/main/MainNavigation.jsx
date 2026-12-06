@@ -11,6 +11,10 @@ import {
   Typography,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
+import Switch from '@mui/material/Switch';
+import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft';
+import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
+import CloseIcon from '@mui/icons-material/Close';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import DescriptionIcon from '@mui/icons-material/Description';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
@@ -27,24 +31,35 @@ import { nativePostMessage } from '../common/components/NativeInterface';
 import logoMenuLateral from '../resources/images/logo-menu-lateral.svg';
 import { useMenuAccess } from '../common/util/permissions';
 import { firstMonitoringPath, firstReportPath } from '../common/util/screens';
+import { floatingSurface } from '../common/theme/navigation';
+
+export const NAVIGATION_WIDTH = 240;
+export const NAVIGATION_COLLAPSED_WIDTH = 72;
 
 const useStyles = makeStyles()((theme, { collapsed }) => ({
   root: {
-    width: collapsed ? 72 : 224,
+    ...floatingSurface(theme),
+    width: collapsed ? NAVIGATION_COLLAPSED_WIDTH : NAVIGATION_WIDTH,
+    maxWidth: '100%',
     height: '100%',
     display: 'flex',
     flexDirection: 'column',
+    overflow: 'hidden',
     backgroundColor: theme.palette.background.paper,
-    borderRight: `1px solid ${theme.palette.divider}`,
-    boxShadow: '0 18px 45px rgba(15, 23, 42, 0.08)',
     transition: theme.transitions.create('width', {
       duration: theme.transitions.duration.short,
     }),
   },
   brand: {
-    height: 58,
-    padding: theme.spacing(0, collapsed ? 1 : 1.5),
+    minHeight: 62,
+    padding: theme.spacing(
+      collapsed ? 1.25 : 0,
+      collapsed ? 1 : 1.25,
+      collapsed ? 0.5 : 0,
+      collapsed ? 1 : 1.5,
+    ),
     display: 'flex',
+    flexDirection: collapsed ? 'column' : 'row',
     alignItems: 'center',
     justifyContent: collapsed ? 'center' : 'flex-start',
     gap: theme.spacing(1),
@@ -105,8 +120,14 @@ const useStyles = makeStyles()((theme, { collapsed }) => ({
   content: {
     padding: theme.spacing(1),
     flex: 1,
-    overflow: 'auto',
+    overflowX: 'hidden',
+    overflowY: 'auto',
     alignItems: collapsed ? 'center' : 'stretch',
+    // Contraído: sin barra de desplazamiento visible para que los íconos queden centrados.
+    ...(collapsed && {
+      scrollbarWidth: 'none',
+      '&::-webkit-scrollbar': { display: 'none' },
+    }),
   },
   item: {
     position: 'relative',
@@ -139,6 +160,7 @@ const useStyles = makeStyles()((theme, { collapsed }) => ({
     },
     // Barra de acento a la izquierda de la opción activa
     '&::before': {
+      display: collapsed ? 'none' : 'block',
       content: '""',
       position: 'absolute',
       left: collapsed ? -14 : -8,
@@ -183,6 +205,17 @@ const useStyles = makeStyles()((theme, { collapsed }) => ({
     minWidth: 0,
     display: collapsed ? 'none' : 'flex',
   },
+  headerButton: {
+    width: 32,
+    height: 32,
+    flex: 'none',
+    borderRadius: 9,
+    color: theme.palette.text.secondary,
+    border: `1px solid ${theme.palette.divider}`,
+    '&:hover': {
+      color: theme.palette.text.primary,
+    },
+  },
   footer: {
     borderTop: `1px solid ${theme.palette.divider}`,
     padding: theme.spacing(1.25),
@@ -200,12 +233,13 @@ const MainNavigation = ({
   onGeofencesClick,
   onMapClick,
   onClose,
+  onToggleCollapsed,
 }) => {
   const { classes, cx } = useStyles({ collapsed });
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
-  const { toggleDarkMode } = useColorMode();
+  const { darkMode, toggleDarkMode } = useColorMode();
   const user = useSelector((state) => state.session.user);
   const showVehicles = useMenuAccess('vehicles');
   const showGeofences = useMenuAccess('geofences');
@@ -302,6 +336,26 @@ const MainNavigation = ({
             </Box>
           )}
         </Box>
+        {onToggleCollapsed && (
+          <Tooltip title={collapsed ? 'Mostrar menú' : 'Ocultar menú'} placement="right">
+            <IconButton
+              className={classes.headerButton}
+              onClick={onToggleCollapsed}
+              aria-label={collapsed ? 'Mostrar menú' : 'Ocultar menú'}
+            >
+              {collapsed ? (
+                <KeyboardDoubleArrowRightIcon fontSize="small" />
+              ) : (
+                <KeyboardDoubleArrowLeftIcon fontSize="small" />
+              )}
+            </IconButton>
+          </Tooltip>
+        )}
+        {onClose && (
+          <IconButton className={classes.headerButton} onClick={onClose} aria-label="Cerrar menú">
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        )}
       </Box>
       <Divider />
       <Stack className={classes.content} spacing={0.5}>
@@ -386,6 +440,14 @@ const MainNavigation = ({
                 <Typography variant="body2">Modo oscuro</Typography>
               </Box>
             </Stack>
+            {!collapsed && (
+              <Switch
+                size="small"
+                checked={darkMode}
+                slotProps={{ input: { tabIndex: -1, 'aria-hidden': true } }}
+                sx={{ pointerEvents: 'none', mr: -1 }}
+              />
+            )}
           </ButtonBase>
         </Tooltip>
         <Stack

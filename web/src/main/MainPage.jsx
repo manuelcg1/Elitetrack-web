@@ -1,15 +1,14 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Drawer, IconButton, Paper, Tooltip } from '@mui/material';
+import { Drawer, IconButton, Paper } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
-import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft';
-import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import MenuIcon from '@mui/icons-material/Menu';
 import DeviceList from './DeviceList';
-import MainNavigation from './MainNavigation';
+import MainNavigation, { NAVIGATION_COLLAPSED_WIDTH, NAVIGATION_WIDTH } from './MainNavigation';
+import { FLOAT_GAP, FLOAT_RADIUS } from '../common/theme/navigation';
 import StatusCard from '../common/components/StatusCard';
 import { devicesActions, deviceVisibilityActions } from '../store';
 import usePersistedState from '../common/util/usePersistedState';
@@ -23,45 +22,19 @@ import { useAttributePreference } from '../common/util/preferences';
 
 const PANEL_WIDTH = 330;
 
-const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOpen }) => ({
+const useStyles = makeStyles()((theme, { sidebarLeft, sidebarOpen }) => ({
   root: {
     height: '100%',
     backgroundColor: theme.palette.mode === 'dark' ? theme.palette.background.default : '#6bd2df',
     overflow: 'hidden',
   },
+  // Menú principal flotante sobre el mapa.
   navigation: {
     position: 'fixed',
-    left: 0,
-    top: 0,
-    bottom: 0,
+    left: FLOAT_GAP,
+    top: FLOAT_GAP,
+    bottom: FLOAT_GAP,
     zIndex: 6,
-    [theme.breakpoints.down('md')]: {
-      display: 'none',
-    },
-  },
-  navigationToggle: {
-    position: 'fixed',
-    left: navigationWidth - 17,
-    top: 12,
-    zIndex: 7,
-    width: 34,
-    height: 34,
-    color: theme.palette.mode === 'dark' ? theme.palette.primary.main : theme.palette.text.primary,
-    backgroundColor:
-      theme.palette.mode === 'dark' ? theme.palette.background.paper : theme.palette.common.white,
-    border: `1px solid ${
-      theme.palette.mode === 'dark' ? theme.palette.primary.main : theme.palette.divider
-    }`,
-    boxShadow: '0 10px 24px rgba(15, 23, 42, 0.16)',
-    '&:hover': {
-      color:
-        theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.text.primary,
-      backgroundColor:
-        theme.palette.mode === 'dark' ? theme.palette.action.selected : theme.palette.common.white,
-      borderColor:
-        theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.divider,
-      boxShadow: '0 12px 28px rgba(15, 23, 42, 0.22)',
-    },
     [theme.breakpoints.down('md')]: {
       display: 'none',
     },
@@ -91,9 +64,13 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     [theme.breakpoints.up('md')]: {
       position: 'fixed',
       left: sidebarLeft,
-      top: 16,
+      // Acompaña la animación de ancho del menú principal al contraer o expandir.
+      transition: theme.transitions.create('left', {
+        duration: theme.transitions.duration.short,
+      }),
+      top: FLOAT_GAP,
       width: PANEL_WIDTH,
-      height: 'calc(100% - 32px)',
+      height: `calc(100% - ${FLOAT_GAP * 2}px)`,
       maxHeight: 720,
       zIndex: 5,
       display: sidebarOpen ? 'flex' : 'none',
@@ -111,7 +88,7 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
   header: {
     pointerEvents: 'auto',
     zIndex: 6,
-    borderRadius: '16px 16px 0 0',
+    borderRadius: `${FLOAT_RADIUS}px ${FLOAT_RADIUS}px 0 0`,
     boxShadow: 'none',
     paddingBottom: theme.spacing(0.5),
   },
@@ -123,7 +100,7 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     zIndex: 4,
     display: 'flex',
     minHeight: 0,
-    borderRadius: '0 0 16px 16px',
+    borderRadius: `0 0 ${FLOAT_RADIUS}px ${FLOAT_RADIUS}px`,
     overflow: 'hidden',
     boxShadow: 'none',
     backgroundColor: theme.palette.background.paper,
@@ -133,7 +110,7 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     minHeight: 0,
     display: 'flex',
     flexDirection: 'column',
-    borderRadius: 16,
+    borderRadius: FLOAT_RADIUS,
     overflow: 'hidden',
     border: `1px solid ${theme.palette.divider}`,
     boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 44px rgba(15, 23, 42, 0.16)',
@@ -143,9 +120,16 @@ const useStyles = makeStyles()((theme, { navigationWidth, sidebarLeft, sidebarOp
     },
   },
   drawerPaper: {
-    width: 224,
-    maxWidth: '86vw',
+    top: 8,
+    left: 8,
+    bottom: 8,
+    height: 'auto',
+    width: NAVIGATION_WIDTH,
+    maxWidth: 'calc(100vw - 16px)',
     overflow: 'hidden',
+    borderRadius: FLOAT_RADIUS,
+    backgroundColor: 'transparent',
+    boxShadow: 'none',
   },
 }));
 
@@ -241,12 +225,15 @@ const MainPage = () => {
   }, [dispatch, location.state]);
 
   const onEventsClick = useCallback(() => setEventsOpen(true), []);
-  const navigationWidth = desktop ? (navigationCollapsed ? 72 : 224) : 0;
-  const sidebarLeft = navigationWidth + 14;
+  // Espacio que ocupa el menú flotante (margen izquierdo incluido).
+  const navigationWidth = desktop
+    ? FLOAT_GAP + (navigationCollapsed ? NAVIGATION_COLLAPSED_WIDTH : NAVIGATION_WIDTH)
+    : 0;
+  const sidebarLeft = navigationWidth + FLOAT_GAP;
   const desktopPadding = desktop
     ? navigationWidth + (activePanel ? PANEL_WIDTH + 36 : 24)
     : undefined;
-  const { classes } = useStyles({ navigationWidth, sidebarLeft, sidebarOpen: !!activePanel });
+  const { classes } = useStyles({ sidebarLeft, sidebarOpen: !!activePanel });
 
   useEffect(() => {
     if (!desktop && mapOnSelect && selectedDeviceId) {
@@ -289,22 +276,9 @@ const MainPage = () => {
             onVehiclesClick={() => setActivePanel('devices')}
             onGeofencesClick={() => setActivePanel('geofences')}
             onMapClick={() => setActivePanel(null)}
+            onToggleCollapsed={() => setNavigationCollapsed(!navigationCollapsed)}
           />
         </div>
-      )}
-      {desktop && (
-        <Tooltip title={navigationCollapsed ? 'Expandir menu' : 'Contraer menu'} placement="right">
-          <IconButton
-            className={classes.navigationToggle}
-            onClick={() => setNavigationCollapsed(!navigationCollapsed)}
-          >
-            {navigationCollapsed ? (
-              <KeyboardDoubleArrowRightIcon fontSize="small" />
-            ) : (
-              <KeyboardDoubleArrowLeftIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
       )}
       {!desktop && (
         <>

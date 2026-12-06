@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AppBar,
+  Box,
   Breadcrumbs,
   Divider,
   Drawer,
@@ -14,10 +15,23 @@ import { makeStyles } from 'tss-react/mui';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import MenuIcon from '@mui/icons-material/Menu';
+import CloseIcon from '@mui/icons-material/Close';
+import { alpha } from '@mui/material/styles';
+import { SideMenuMiniContext } from './SideMenu';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from './LocalizationProvider';
 import BackIcon from './BackIcon';
-import { COMPACT_MENU_HORIZONTAL_PADDING, COMPACT_MENU_ICON_MIN_WIDTH } from '../theme/navigation';
+import usePersistedState from '../util/usePersistedState';
+import {
+  COMPACT_MENU_HORIZONTAL_PADDING,
+  COMPACT_MENU_ICON_MIN_WIDTH,
+  FLOAT_GAP,
+  FLOAT_RADIUS,
+  floatingBackdrop,
+  floatingSurface,
+} from '../theme/navigation';
+
+const MINI_WIDTH = 68;
 
 const useStyles = makeStyles()(
   (theme, { miniVariant, desktopDrawerWidth, compactDesktopMenu }) => ({
@@ -25,19 +39,38 @@ const useStyles = makeStyles()(
       height: '100%',
       display: 'flex',
       backgroundColor: theme.palette.background.default,
+      [theme.breakpoints.up('md')]: {
+        gap: FLOAT_GAP,
+        padding: FLOAT_GAP,
+        backgroundColor: floatingBackdrop(theme),
+      },
       [theme.breakpoints.down('md')]: {
         flexDirection: 'column',
       },
+      '@media print': {
+        padding: 0,
+        backgroundColor: theme.palette.background.default,
+      },
     },
-    desktopDrawer: {
-      flexBasis: miniVariant ? theme.spacing(7) : desktopDrawerWidth,
+    // Contenedor de la barra lateral flotante: reserva su ancho en la fila.
+    desktopDrawerRoot: {
+      flexBasis: miniVariant ? MINI_WIDTH : desktopDrawerWidth,
       flexShrink: 0,
-      width: miniVariant ? theme.spacing(7) : desktopDrawerWidth,
-      overflowX: 'hidden',
+      width: miniVariant ? MINI_WIDTH : desktopDrawerWidth,
       transition: theme.transitions.create(['width', 'flex-basis'], {
         easing: theme.transitions.easing.sharp,
         duration: theme.transitions.duration.enteringScreen,
       }),
+      '@media print': {
+        display: 'none',
+      },
+    },
+    desktopDrawer: {
+      ...floatingSurface(theme),
+      position: 'relative',
+      width: '100%',
+      height: '100%',
+      overflowX: 'hidden',
       ...(compactDesktopMenu &&
         !miniVariant && {
           '& .MuiListItemButton-root': {
@@ -67,6 +100,12 @@ const useStyles = makeStyles()(
       },
     },
     mobileDrawer: {
+      ...floatingSurface(theme),
+      top: 8,
+      left: 8,
+      bottom: 8,
+      height: 'auto',
+      maxWidth: 'calc(100% - 16px)',
       width: theme.dimensions.drawerWidthTablet,
       '@media print': {
         display: 'none',
@@ -87,6 +126,15 @@ const useStyles = makeStyles()(
       flexDirection: 'column',
       overflowY: 'auto',
       backgroundColor: theme.palette.background.default,
+      [theme.breakpoints.up('md')]: {
+        ...floatingSurface(theme),
+        borderRadius: FLOAT_RADIUS,
+      },
+      '@media print': {
+        border: 0,
+        borderRadius: 0,
+        boxShadow: 'none',
+      },
     },
   }),
 );
@@ -118,8 +166,44 @@ const PageTitle = ({ breadcrumbs }) => {
   );
 };
 
+// Ícono del módulo junto a su nombre, en la cabecera de la barra lateral.
+const ModuleTitle = ({ icon: Icon, title, hideTitle }) => (
+  <Box
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 1.25,
+      minWidth: 0,
+      flex: hideTitle ? 'none' : 1,
+    }}
+  >
+    {Icon && (
+      <Box
+        sx={(theme) => ({
+          width: 34,
+          height: 34,
+          flex: 'none',
+          borderRadius: '10px',
+          display: 'grid',
+          placeItems: 'center',
+          bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.16 : 0.1),
+          color: 'primary.main',
+        })}
+      >
+        <Icon sx={{ fontSize: 19 }} />
+      </Box>
+    )}
+    {!hideTitle && (
+      <Typography noWrap sx={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em' }}>
+        {title}
+      </Typography>
+    )}
+  </Box>
+);
+
 const PageLayout = ({ menu, breadcrumbs, children }) => {
-  const [miniVariant, setMiniVariant] = useState(false);
+  // Se recuerda al cambiar de pantalla dentro de los módulos.
+  const [miniVariant, setMiniVariant] = usePersistedState('sideMenuCollapsed', false);
   const theme = useTheme();
   const desktopDrawerWidth = menu?.type?.desktopDrawerWidth || theme.dimensions.drawerWidthDesktop;
   const compactDesktopMenu = menu?.type?.compactDesktopMenu || false;
@@ -133,44 +217,47 @@ const PageLayout = ({ menu, breadcrumbs, children }) => {
   const [openDrawer, setOpenDrawer] = useState(!desktop && searchParams.has('menu'));
 
   const toggleDrawer = () => setMiniVariant(!miniVariant);
+  const t = useTranslation();
+  const moduleIcon = menu?.type?.icon;
+  const moduleTitle = t(breadcrumbs[0]) || breadcrumbs[0];
 
   return (
     <div className={classes.root}>
       {desktop ? (
         <Drawer
           variant="permanent"
-          className={classes.desktopDrawer}
+          className={classes.desktopDrawerRoot}
           slotProps={{ paper: { className: classes.desktopDrawer } }}
         >
-          <Toolbar>
+          <Toolbar
+            disableGutters
+            sx={{
+              gap: 1,
+              px: miniVariant ? 0 : 1.25,
+              justifyContent: miniVariant ? 'center' : 'flex-start',
+            }}
+          >
             {!miniVariant && (
-              <>
-                <IconButton
-                  color="inherit"
-                  edge="start"
-                  sx={{ mr: 2 }}
-                  onClick={() => navigate('/')}
-                >
-                  <BackIcon />
-                </IconButton>
-                <PageTitle breadcrumbs={breadcrumbs} />
-              </>
+              <IconButton size="small" onClick={() => navigate('/')} aria-label="Volver al mapa">
+                <BackIcon fontSize="small" />
+              </IconButton>
             )}
+            <ModuleTitle icon={moduleIcon} title={moduleTitle} hideTitle={miniVariant} />
             <IconButton
-              color="inherit"
-              edge="start"
-              sx={{ ml: miniVariant ? -2 : 'auto' }}
+              size="small"
               onClick={toggleDrawer}
+              aria-label={miniVariant ? 'Mostrar menú' : 'Ocultar menú'}
+              sx={{ color: 'text.secondary' }}
             >
               {miniVariant !== (theme.direction === 'rtl') ? (
-                <ChevronRightIcon />
+                <ChevronRightIcon fontSize="small" />
               ) : (
-                <ChevronLeftIcon />
+                <ChevronLeftIcon fontSize="small" />
               )}
             </IconButton>
           </Toolbar>
           <Divider />
-          {menu}
+          <SideMenuMiniContext value={miniVariant}>{menu}</SideMenuMiniContext>
         </Drawer>
       ) : (
         <Drawer
@@ -179,6 +266,18 @@ const PageLayout = ({ menu, breadcrumbs, children }) => {
           onClose={() => setOpenDrawer(false)}
           slotProps={{ paper: { className: classes.mobileDrawer } }}
         >
+          <Toolbar disableGutters sx={{ gap: 1, px: 1.5 }}>
+            <ModuleTitle icon={moduleIcon} title={moduleTitle} />
+            <IconButton
+              size="small"
+              onClick={() => setOpenDrawer(false)}
+              aria-label="Cerrar menú"
+              sx={{ color: 'text.secondary' }}
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Toolbar>
+          <Divider />
           {menu}
         </Drawer>
       )}
