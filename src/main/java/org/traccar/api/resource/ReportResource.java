@@ -251,9 +251,16 @@ public class ReportResource extends SimpleObjectResource<Report> {
                     item.setDeviceId(device.getId());
                     item.setDeviceName(device.getName());
                     item.setGroupId(device.getGroupId());
-                    item.setMotion(device.getMotionState());
-                    item.setMotionTime(device.getMotionTime());
-                    item.setPosition(positions.get(device.getId()));
+                    Position position = positions.get(device.getId());
+                    // El estado del dispositivo cambia recién al confirmar un viaje o una parada;
+                    // la última posición dice si el vehículo se mueve ahora, como en el mapa.
+                    boolean motion = position != null && position.hasAttribute(Position.KEY_MOTION)
+                            ? position.getBoolean(Position.KEY_MOTION) : device.getMotionState();
+                    item.setMotion(motion);
+                    if (!motion && !device.getMotionState()) {
+                        item.setMotionTime(device.getMotionTime());
+                    }
+                    item.setPosition(position);
                     return item;
                 })
                 .toList();
