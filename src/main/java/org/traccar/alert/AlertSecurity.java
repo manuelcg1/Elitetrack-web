@@ -79,7 +79,7 @@ public class AlertSecurity {
         if (event.getGroupId() > 0) {
             return hasPermission(Group.class, userId, event.getGroupId());
         }
-        if (event.getGeofenceId() > 0) {
+        if (event.getGeofenceId() > 0 && geofenceExists(event.getGeofenceId())) {
             return hasPermission(Geofence.class, userId, event.getGeofenceId());
         }
         if (event.getAlertId() > 0) {
@@ -106,7 +106,8 @@ public class AlertSecurity {
         } catch (SecurityException e) {
             return false;
         }
-        if (event.getGeofenceId() > 0) {
+        // El historial se conserva aunque la geocerca se elimine: entonces decide el resto del evento.
+        if (event.getGeofenceId() > 0 && geofenceExists(event.getGeofenceId())) {
             if (!geofenceReadAccessService.canReadGeofence(userId, event.getGeofenceId())) {
                 return false;
             }
@@ -115,6 +116,11 @@ public class AlertSecurity {
             }
         }
         return canAccessEvent(userId, event);
+    }
+
+    private boolean geofenceExists(long geofenceId) throws StorageException {
+        return storage.getObject(Geofence.class, new Request(
+                new Columns.Include("id"), new Condition.Equals("id", geofenceId))) != null;
     }
 
     public boolean canAccessDevice(long userId, long deviceId) throws StorageException {
