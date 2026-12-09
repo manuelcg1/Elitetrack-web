@@ -55,7 +55,7 @@ export default (
     setFilteredPositions(
       filterMap
         ? filtered.map((device) => positions[device.id]).filter(Boolean)
-        : Object.values(positions),
+        : Object.values(positions).filter((position) => devices[position.deviceId]),
     );
   }, [
     keyword,

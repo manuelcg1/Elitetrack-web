@@ -17,6 +17,7 @@ import org.traccar.alert.AlertSecurity;
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.MenuKeys;
 import org.traccar.model.AlertEvent;
+import org.traccar.model.Device;
 import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
 import org.traccar.storage.StorageException;
@@ -28,6 +29,8 @@ import org.traccar.storage.query.Request;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Path("alert-events")
 @Produces(MediaType.APPLICATION_JSON)
@@ -59,8 +62,16 @@ public class AlertEventResource extends BaseResource {
                 new Columns.All(),
                 buildCondition(status, severity, type, deviceId, groupId, alertId, dateFrom, dateTo),
                 new Order("eventTime", true, safeLimit, safeOffset)));
+        // Los eventos de dispositivos deshabilitados no se muestran en el monitoreo ni en la campana.
+        Set<Long> disabledIds = storage.getObjects(Device.class, new Request(
+                new Columns.Include("id"), new Condition.Equals("disabled", true))).stream()
+                .map(Device::getId)
+                .collect(Collectors.toSet());
         List<AlertEvent> result = new java.util.ArrayList<>();
         for (AlertEvent event : events) {
+            if (disabledIds.contains(event.getDeviceId())) {
+                continue;
+            }
             if (alertSecurity.canReadEvent(getUserId(), event)) {
                 result.add(event);
             }

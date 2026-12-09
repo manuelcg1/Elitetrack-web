@@ -289,7 +289,9 @@ const SocketController = () => {
         // Recupera los eventos recientes de la campana para que no se pierdan al recargar.
         loadRecentEvents({
           userId,
-          devices: Object.fromEntries(deviceList.map((device) => [device.id, device])),
+          devices: Object.fromEntries(
+            deviceList.filter((device) => !device.disabled).map((device) => [device.id, device]),
+          ),
         })
           .then((recent) => recent.length && dispatch(eventsActions.merge(recent)))
           .catch(() => {});

@@ -872,5 +872,15 @@
   "scheduledDays": "LMXJVSD",
   "scheduledDayNames": "lun,mar,mié,jue,vie,sáb,dom",
   "scheduledStatus": "Estado",
-  "scheduledLinkShort": "Enlace"
+  "scheduledLinkShort": "Enlace",
+  "deviceActive": "Activo",
+  "deviceFilterActive": "Activos",
+  "deviceFilterDisabled": "Deshabilitados",
+  "deviceFilterAll": "Todos",
+  "deviceDisable": "Deshabilitar",
+  "deviceEnable": "Habilitar",
+  "deviceDisableConfirm": "¿Deshabilitar {name}?",
+  "deviceEnableConfirm": "¿Habilitar {name}?",
+  "deviceDisabledDone": "{name} deshabilitado",
+  "deviceEnabledDone": "{name} habilitado"
 }

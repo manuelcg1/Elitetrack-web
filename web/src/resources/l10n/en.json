@@ -872,5 +872,15 @@
   "scheduledDays": "MTWTFSS",
   "scheduledDayNames": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
   "scheduledStatus": "Status",
-  "scheduledLinkShort": "Link"
+  "scheduledLinkShort": "Link",
+  "deviceActive": "Active",
+  "deviceFilterActive": "Active",
+  "deviceFilterDisabled": "Disabled",
+  "deviceFilterAll": "All",
+  "deviceDisable": "Disable",
+  "deviceEnable": "Enable",
+  "deviceDisableConfirm": "Disable {name}?",
+  "deviceEnableConfirm": "Enable {name}?",
+  "deviceDisabledDone": "{name} disabled",
+  "deviceEnabledDone": "{name} enabled"
 }

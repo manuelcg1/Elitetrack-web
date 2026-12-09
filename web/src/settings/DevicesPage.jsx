@@ -1,8 +1,13 @@
 import { useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
+  Box,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogTitle,
   Table,
   TableRow,
   TableCell,
@@ -16,8 +21,9 @@ import {
 } from '@mui/material';
 import LinkIcon from '@mui/icons-material/Link';
 import StorageIcon from '@mui/icons-material/Storage';
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import { useTheme } from '@mui/material/styles';
-import { useEffectAsync, useScrollToLoad, pageSize } from '../reactHelper';
+import { useCatch, useEffectAsync, useScrollToLoad, pageSize } from '../reactHelper';
 import { useTranslation } from '../common/components/LocalizationProvider';
 import PageLayout from '../common/components/PageLayout';
 import SettingsMenu from './components/SettingsMenu';
@@ -32,6 +38,7 @@ import useSettingsStyles from './common/useSettingsStyles';
 import DeviceUsersValue from './components/DeviceUsersValue';
 import usePersistedState from '../common/util/usePersistedState';
 import fetchOrThrow from '../common/util/fetchOrThrow';
+import { devicesActions } from '../store';
 import AddressValue from '../common/components/AddressValue';
 import exportExcel from '../common/util/exportExcel';
 
@@ -41,6 +48,7 @@ const DevicesPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const t = useTranslation();
+  const dispatch = useDispatch();
 
   const groups = useSelector((state) => state.groups.items);
 
@@ -56,6 +64,9 @@ const DevicesPage = () => {
   const [showAll, setShowAll] = usePersistedState('showAllDevices', false);
   const [loading, setLoading] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState(location.state?.snackbarMessage || '');
+  const [stateFilter, setStateFilter] = usePersistedState('devicesStateFilter', 'active');
+  const [counts, setCounts] = useState({ active: 0, disabled: 0 });
+  const [toggling, setToggling] = useState(null);
 
   const loadItems = async (offset) => {
     setLoading(true);
@@ -63,6 +74,9 @@ const DevicesPage = () => {
       const query = new URLSearchParams({ all: showAll, limit: pageSize, offset });
       if (searchKeyword) {
         query.append('keyword', searchKeyword);
+      }
+      if (stateFilter !== 'all') {
+        query.append('disabled', stateFilter === 'disabled');
       }
       const response = await fetchOrThrow(`/api/devices?${query.toString()}`);
       const data = await response.json();
@@ -78,7 +92,45 @@ const DevicesPage = () => {
   useEffectAsync(async () => {
     setItems([]);
     await loadItems(0);
+  }, [timestamp, showAll, searchKeyword, stateFilter]);
+
+  useEffectAsync(async () => {
+    const query = new URLSearchParams({ all: showAll, excludeAttributes: true });
+    if (searchKeyword) {
+      query.append('keyword', searchKeyword);
+    }
+    const response = await fetchOrThrow(`/api/devices?${query.toString()}`);
+    const list = await response.json();
+    const disabled = list.filter((item) => item.disabled).length;
+    setCounts({ active: list.length - disabled, disabled });
   }, [timestamp, showAll, searchKeyword]);
+
+  const handleToggle = useCatch(async () => {
+    const item = toggling;
+    setToggling(null);
+    const response = await fetchOrThrow(`/api/devices/${item.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...item, disabled: !item.disabled }),
+    });
+    dispatch(devicesActions.update([await response.json()]));
+    setSnackbarMessage(
+      t(item.disabled ? 'deviceEnabledDone' : 'deviceDisabledDone').replace('{name}', item.name),
+    );
+    setTimestamp(Date.now());
+  });
+
+  const toggleAction = (item) => ({
+    key: 'toggle',
+    title: t(item.disabled ? 'deviceEnable' : 'deviceDisable'),
+    icon: (
+      <PowerSettingsNewIcon
+        fontSize="small"
+        sx={{ color: item.disabled ? 'success.main' : 'text.secondary' }}
+      />
+    ),
+    handler: () => setToggling(item),
+  });
 
   const handleExport = async () => {
     const data = items.map((item) => ({
@@ -117,10 +169,26 @@ const DevicesPage = () => {
   return (
     <PageLayout menu={<SettingsMenu />} breadcrumbs={['settingsTitle', 'deviceTitle']}>
       <SearchHeader keyword={searchKeyword} setKeyword={setSearchKeyword} />
+      <Box sx={{ display: 'flex', gap: 1, px: 2, pb: 2, position: 'sticky', left: 0 }}>
+        {[
+          ['active', 'deviceFilterActive', counts.active],
+          ['disabled', 'deviceFilterDisabled', counts.disabled],
+          ['all', 'deviceFilterAll', counts.active + counts.disabled],
+        ].map(([key, label, count]) => (
+          <Chip
+            key={key}
+            label={`${t(label)} ${count}`}
+            color={stateFilter === key ? 'primary' : 'default'}
+            variant={stateFilter === key ? 'filled' : 'outlined'}
+            onClick={() => setStateFilter(key)}
+          />
+        ))}
+      </Box>
       <Table className={classes.table}>
         <TableHead>
           <TableRow>
             <TableCell>{t('sharedName')}</TableCell>
+            <TableCell>{t('deviceStatus')}</TableCell>
             <TableCell>{t('deviceIdentifier')}</TableCell>
             <TableCell>{t('groupParent')}</TableCell>
             <TableCell>{t('sharedPhone')}</TableCell>
@@ -134,8 +202,19 @@ const DevicesPage = () => {
         </TableHead>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id}>
+            <TableRow
+              key={item.id}
+              sx={item.disabled ? { '& td': { color: 'text.disabled' } } : null}
+            >
               <TableCell>{item.name}</TableCell>
+              <TableCell>
+                <Chip
+                  size="small"
+                  label={t(item.disabled ? 'sharedDisabled' : 'deviceActive')}
+                  color={item.disabled ? 'default' : 'success'}
+                  variant="outlined"
+                />
+              </TableCell>
               <TableCell>{item.uniqueId}</TableCell>
               <TableCell>{item.groupId ? groups[item.groupId]?.name : null}</TableCell>
               <TableCell>{item.phone}</TableCell>
@@ -162,13 +241,17 @@ const DevicesPage = () => {
                   editPath="/settings/device"
                   endpoint="devices"
                   setTimestamp={setTimestamp}
-                  customActions={[actionConnections, actionForwardServers]}
+                  customActions={
+                    manager && !deviceReadonly
+                      ? [actionConnections, actionForwardServers, toggleAction(item)]
+                      : [actionConnections, actionForwardServers]
+                  }
                   readonly={deviceReadonly}
                 />
               </TableCell>
             </TableRow>
           ))}
-          {loading && <TableShimmer columns={manager ? 9 : 8} endAction />}
+          {loading && <TableShimmer columns={manager ? 10 : 9} endAction />}
         </TableBody>
         <TableFooter>
           <TableRow>
@@ -177,7 +260,7 @@ const DevicesPage = () => {
                 {t('reportExport')}
               </Button>
             </TableCell>
-            <TableCell colSpan={manager ? 9 : 8} align="right">
+            <TableCell colSpan={manager ? 10 : 9} align="right">
               <FormControlLabel
                 control={
                   <Switch
@@ -196,6 +279,26 @@ const DevicesPage = () => {
       </Table>
       {hasMore && !loading && <div ref={sentinelRef} />}
       <CollectionFab editPath="/settings/device" />
+      <Dialog open={Boolean(toggling)} onClose={() => setToggling(null)}>
+        <DialogTitle>
+          {toggling &&
+            t(toggling.disabled ? 'deviceEnableConfirm' : 'deviceDisableConfirm').replace(
+              '{name}',
+              toggling.name,
+            )}
+        </DialogTitle>
+        <DialogActions>
+          <Button onClick={() => setToggling(null)}>{t('sharedCancel')}</Button>
+          <Button
+            variant="contained"
+            disableElevation
+            color={toggling?.disabled ? 'primary' : 'error'}
+            onClick={handleToggle}
+          >
+            {toggling && t(toggling.disabled ? 'deviceEnable' : 'deviceDisable')}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Snackbar
         open={Boolean(snackbarMessage)}
         autoHideDuration={4000}

@@ -629,12 +629,14 @@ const MonitoringAlertsPage = () => {
         group: 'Flotas',
         label: group.name,
       })),
-      ...devices.map((device) => ({
-        id: device.id,
-        kind: 'device',
-        group: 'Vehículos',
-        label: device.name || device.uniqueId,
-      })),
+      ...devices
+        .filter((device) => !device.disabled)
+        .map((device) => ({
+          id: device.id,
+          kind: 'device',
+          group: 'Vehículos',
+          label: device.name || device.uniqueId,
+        })),
     ],
     [devices, groups],
   );
