@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
 import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useTheme } from '@mui/material/styles';
@@ -16,12 +17,16 @@ import { useAttributePreference } from '../common/util/preferences';
 import { useCatch, useEffectAsync } from '../reactHelper';
 import useReportStyles from './common/useReportStyles';
 import useGeofenceNames from './common/useGeofenceNames';
+import useReadableGeofences from './common/useReadableGeofences';
+import GeofenceVisibilityPanel from './components/GeofenceVisibilityPanel';
 import TableShimmer from '../common/components/TableShimmer';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import SelectField from '../common/components/SelectField';
 import exportExcel from '../common/util/exportExcel';
 import { deviceEquality } from '../common/util/deviceEquality';
-import MapView from '../map/core/MapView';
+import MapView, { map } from '../map/core/MapView';
+import MapGeofenceControl from '../map/MapGeofenceControl';
+import { geofenceToFeature } from '../map/core/mapUtil';
 import MapGeofence from '../map/MapGeofence';
 import MapRoutePath from '../map/MapRoutePath';
 import MapCamera from '../map/MapCamera';
@@ -66,6 +71,82 @@ const GeofenceReportPage = () => {
   const [loading, setLoading] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [route, setRoute] = useState(null);
+  // Geocercas del mapa: las del resultado, elegidas o ninguna.
+  const [geofenceMode, setGeofenceMode] = usePersistedState('reportGeofencesGeofenceMode', 'route');
+  const [chosenGeofences, setChosenGeofences] = usePersistedState('reportGeofencesGeofenceIds', []);
+  const [geofenceLabels, setGeofenceLabels] = usePersistedState(
+    'reportGeofencesGeofenceLabels',
+    true,
+  );
+  const [geofenceAnchor, setGeofenceAnchor] = useState(null);
+  const readableGeofences = useReadableGeofences();
+
+  const resultGeofenceIds = useMemo(() => new Set(items.map((item) => item.geofenceId)), [items]);
+
+  const visibleGeofenceIds = useMemo(() => {
+    if (geofenceMode === 'route') return resultGeofenceIds;
+    if (geofenceMode === 'custom') return new Set(chosenGeofences);
+    return new Set();
+  }, [geofenceMode, resultGeofenceIds, chosenGeofences]);
+
+  const visibleGeofences = useMemo(
+    () => readableGeofences.geofences.filter((geofence) => visibleGeofenceIds.has(geofence.id)),
+    [readableGeofences.geofences, visibleGeofenceIds],
+  );
+
+  const onChosenGeofences = useCallback(
+    (ids) => {
+      setChosenGeofences(ids);
+      setGeofenceMode('custom');
+    },
+    [setChosenGeofences, setGeofenceMode],
+  );
+
+  const onGeofenceMode = useCallback(
+    (value) => {
+      // Al pasar a "Elegidas" se parte de lo que ya se veía si no había nada elegido.
+      if (value === 'custom' && !chosenGeofences.length) {
+        setChosenGeofences([...visibleGeofenceIds]);
+      }
+      setGeofenceMode(value);
+    },
+    [chosenGeofences, visibleGeofenceIds, setChosenGeofences, setGeofenceMode],
+  );
+
+  const fitBounds = (coordinates) => {
+    if (coordinates.length) {
+      const bounds = coordinates.reduce(
+        (result, item) => result.extend(item),
+        new maplibregl.LngLatBounds(coordinates[0], coordinates[0]),
+      );
+      const canvas = map.getCanvas();
+      map.fitBounds(bounds, {
+        padding: Math.min(canvas.clientWidth, canvas.clientHeight) * 0.12,
+        maxZoom: 17,
+      });
+    }
+  };
+
+  const geofenceCoordinates = (geofence) => {
+    const { geometry } = geofenceToFeature(theme, geofence);
+    const flatten = (value) => (typeof value[0] === 'number' ? [value] : value.flatMap(flatten));
+    return flatten(geometry.coordinates);
+  };
+
+  const onGeofenceZoom = (geofence) => fitBounds(geofenceCoordinates(geofence));
+
+  // Con un recorrido seleccionado se encuadra el recorrido; si no, las geocercas del resultado.
+  const onFitRoute = () => {
+    if (route?.length) {
+      fitBounds(route.map((position) => [position.longitude, position.latitude]));
+    } else {
+      fitBounds(
+        readableGeofences.geofences
+          .filter((geofence) => resultGeofenceIds.has(geofence.id))
+          .flatMap(geofenceCoordinates),
+      );
+    }
+  };
 
   const geofenceName = (item) =>
     item.geofenceName || geofenceNames[item.geofenceId] || `#${item.geofenceId}`;
@@ -175,7 +256,15 @@ const GeofenceReportPage = () => {
             items.length ? (
               <div className={classes.containerMap}>
                 <MapView>
-                  <MapGeofence />
+                  <MapGeofence items={visibleGeofences} labels={geofenceLabels} />
+                  <MapGeofenceControl
+                    count={visibleGeofenceIds.size}
+                    open={Boolean(geofenceAnchor)}
+                    label={t('reportGeofencesPanel')}
+                    onClick={(element) =>
+                      setGeofenceAnchor((current) => (current ? null : element))
+                    }
+                  />
                   {route && route.length > 0 && (
                     <>
                       <MapRoutePath positions={route} />
@@ -184,6 +273,23 @@ const GeofenceReportPage = () => {
                   )}
                 </MapView>
                 <MapScale />
+                <GeofenceVisibilityPanel
+                  open={Boolean(geofenceAnchor)}
+                  anchorEl={geofenceAnchor}
+                  onClose={() => setGeofenceAnchor(null)}
+                  loaded={readableGeofences.loaded}
+                  folders={readableGeofences.folders}
+                  geofences={readableGeofences.geofences}
+                  routeIds={resultGeofenceIds}
+                  mode={geofenceMode}
+                  onMode={onGeofenceMode}
+                  visibleIds={visibleGeofenceIds}
+                  onChosen={onChosenGeofences}
+                  labels={geofenceLabels}
+                  onLabels={setGeofenceLabels}
+                  onZoom={onGeofenceZoom}
+                  onFitRoute={onFitRoute}
+                />
               </div>
             ) : null
           }
