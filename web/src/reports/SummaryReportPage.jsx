@@ -107,12 +107,8 @@ const SummaryReportPage = () => {
     await exportExcel(title, 'summary.xlsx', sheets, theme);
   });
 
-  const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
-    report.type = 'summary';
-    report.attributes.daily = daily;
-    await scheduleReport(deviceIds, groupIds, report);
-    navigate('/reports/scheduled');
-  });
+  const onSchedule = (deviceIds, groupIds) =>
+    scheduleReport(navigate, 'summary', deviceIds, groupIds, { daily: daily ? 'true' : '' });
 
   const formatValue = (item, key) => {
     const value = item[key];

@@ -521,11 +521,8 @@ const PositionsReportPage = () => {
     );
   });
 
-  const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
-    report.type = 'route';
-    await scheduleReport(deviceIds, groupIds, report);
-    navigate('/reports/scheduled');
-  });
+  const onSchedule = (deviceIds, groupIds) =>
+    scheduleReport(navigate, 'route', deviceIds, groupIds);
 
   const summaryItems = summary
     ? [

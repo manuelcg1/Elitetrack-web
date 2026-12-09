@@ -25,6 +25,8 @@ import org.traccar.model.Device;
 import org.traccar.model.Event;
 import org.traccar.model.Position;
 import org.traccar.model.Report;
+import org.traccar.model.ReportDelivery;
+import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
 import org.traccar.reports.CombinedReportProvider;
 import org.traccar.reports.DevicesReportProvider;
@@ -36,6 +38,8 @@ import org.traccar.reports.SummaryReportProvider;
 import org.traccar.reports.TripsReportProvider;
 import org.traccar.reports.common.ReportExecutor;
 import org.traccar.reports.common.ReportMailer;
+import org.traccar.reports.common.ReportSchedule;
+import org.traccar.reports.common.ScheduledReportSender;
 import org.traccar.reports.model.CombinedReportItem;
 import org.traccar.reports.model.GeofenceReportItem;
 import org.traccar.reports.model.LatestPositionItem;
@@ -45,11 +49,14 @@ import org.traccar.reports.model.TripReportItem;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
+import org.traccar.storage.query.Order;
 import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -59,6 +66,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
@@ -105,11 +113,94 @@ public class ReportResource extends SimpleObjectResource<Report> {
     @Inject
     private LogAction actionLogger;
 
+    @Inject
+    private ScheduledReportSender scheduledReportSender;
+
     @Context
     private HttpServletRequest request;
 
     public ReportResource() {
         super(Report.class, "description", List.of("description"));
+    }
+
+    /**
+     * Programados con frecuencia propia: el dueño queda fijo (el que lo creó), sin calendario, y el
+     * próximo envío se cuenta desde ahora para que guardar un cambio no dispare un envío atrasado.
+     */
+    private void prepareScheduled(Report report, Report previous) {
+        if (!ReportSchedule.isCustom(report)) {
+            return;
+        }
+        if (!ScheduledReportSender.TYPE_LABELS.containsKey(report.getType())) {
+            throw new IllegalArgumentException("Tipo de reporte no soportado");
+        }
+        long ownerId = previous != null ? previous.getLong(ScheduledReportSender.KEY_OWNER) : 0;
+        report.set(ScheduledReportSender.KEY_OWNER, ownerId > 0 ? ownerId : getUserId());
+        report.set(ScheduledReportSender.KEY_LAST_RUN, Instant.now().toString());
+        report.setCalendarId(0);
+        var emails = ScheduledReportSender.values(report, ScheduledReportSender.KEY_EMAILS).stream()
+                .filter(ScheduledReportSender::isEmail)
+                .distinct()
+                .collect(Collectors.joining(","));
+        if (emails.isEmpty()) {
+            report.removeAttribute(ScheduledReportSender.KEY_EMAILS);
+        } else {
+            report.set(ScheduledReportSender.KEY_EMAILS, emails);
+        }
+    }
+
+    @POST
+    @Override
+    public Response add(Report entity) throws Exception {
+        prepareScheduled(entity, null);
+        return super.add(entity);
+    }
+
+    @Path("{id}")
+    @PUT
+    @Override
+    public Response update(Report entity) throws Exception {
+        permissionsService.checkPermission(Report.class, getUserId(), entity.getId());
+        Report previous = storage.getObject(Report.class, new Request(
+                new Columns.All(), new Condition.Equals("id", entity.getId())));
+        prepareScheduled(entity, previous);
+        return super.update(entity);
+    }
+
+    /** Envía ahora a todos los destinatarios y lo deja en el historial. */
+    @Path("{id}/send")
+    @POST
+    public ReportDelivery sendNow(@PathParam("id") long id) throws StorageException {
+        permissionsService.checkPermission(Report.class, getUserId(), id);
+        permissionsService.checkEdit(getUserId(), Report.class, false, false);
+        Report report = storage.getObject(Report.class, new Request(
+                new Columns.All(), new Condition.Equals("id", id)));
+        if (report == null) {
+            throw new WebApplicationException(Response.Status.NOT_FOUND);
+        }
+        return scheduledReportSender.sendAt(report, new Date(), null);
+    }
+
+    /** Prueba sin guardar: se envía solo al usuario actual, con sus permisos. */
+    @Path("test")
+    @POST
+    public ReportDelivery sendTest(Report report) throws StorageException {
+        permissionsService.checkEdit(getUserId(), Report.class, true, false);
+        if (!ScheduledReportSender.TYPE_LABELS.containsKey(report.getType())) {
+            throw new IllegalArgumentException("Tipo de reporte no soportado");
+        }
+        report.setId(0);
+        report.set(ReportSchedule.KEY_FREQUENCY, ReportSchedule.frequency(report));
+        User user = permissionsService.getUser(getUserId());
+        return scheduledReportSender.sendAt(report, new Date(), user);
+    }
+
+    @Path("{id}/deliveries")
+    @GET
+    public Collection<ReportDelivery> getDeliveries(@PathParam("id") long id) throws StorageException {
+        permissionsService.checkPermission(Report.class, getUserId(), id);
+        return storage.getObjects(ReportDelivery.class, new Request(
+                new Columns.All(), new Condition.Equals("reportId", id), new Order("time", true, 20)));
     }
 
     private Response executeReport(long userId, boolean mail, ReportExecutor executor) {

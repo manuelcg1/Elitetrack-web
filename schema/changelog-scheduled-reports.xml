@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+  <!-- Los programados con frecuencia propia no usan calendario. -->
+  <changeSet author="elitetrack" id="scheduled-reports-calendar-optional-20261209">
+    <dropNotNullConstraint tableName="tc_reports" columnName="calendarid" columnDataType="INT" />
+  </changeSet>
+
+  <!-- Historial de envíos de cada reporte programado. -->
+  <changeSet author="elitetrack" id="scheduled-reports-deliveries-20261209">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <tableExists tableName="tc_report_deliveries" />
+      </not>
+    </preConditions>
+    <createTable tableName="tc_report_deliveries">
+      <column autoIncrement="true" name="id" type="INT">
+        <constraints primaryKey="true" />
+      </column>
+      <column name="reportid" type="INT">
+        <constraints nullable="false" />
+      </column>
+      <column name="time" type="TIMESTAMP">
+        <constraints nullable="false" />
+      </column>
+      <column name="fromtime" type="TIMESTAMP" />
+      <column name="totime" type="TIMESTAMP" />
+      <column name="recipients" type="INT" />
+      <column name="status" type="VARCHAR(16)">
+        <constraints nullable="false" />
+      </column>
+      <column name="error" type="VARCHAR(512)" />
+    </createTable>
+    <addForeignKeyConstraint baseTableName="tc_report_deliveries" baseColumnNames="reportid"
+        constraintName="fk_report_deliveries_reportid" referencedTableName="tc_reports"
+        referencedColumnNames="id" onDelete="CASCADE" />
+    <createIndex tableName="tc_report_deliveries" indexName="idx_report_deliveries_reportid">
+      <column name="reportid" />
+      <column name="time" />
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

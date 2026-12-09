@@ -205,14 +205,11 @@ const EventReportPage = () => {
     await exportExcel(t('reportEvents'), 'events.xlsx', sheets, theme);
   });
 
-  const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
-    report.type = 'events';
-    if (eventTypes[0] !== 'allEvents') {
-      report.attributes.types = eventTypes.join(',');
-    }
-    await scheduleReport(deviceIds, groupIds, report);
-    navigate('/reports/scheduled');
-  });
+  const onSchedule = (deviceIds, groupIds) =>
+    scheduleReport(navigate, 'events', deviceIds, groupIds, {
+      types: eventTypes[0] !== 'allEvents' ? eventTypes.join(',') : '',
+      alarms: eventTypes.includes('alarm') ? alarmTypes.join(',') : '',
+    });
 
   const formatValue = (item, key) => {
     const value = item[key];

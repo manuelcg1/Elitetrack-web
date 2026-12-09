@@ -21,15 +21,13 @@ import com.google.inject.servlet.ServletScopes;
 import net.fortuna.ical4j.model.Period;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.traccar.helper.DateUtil;
-import org.traccar.helper.LogAction;
-import org.traccar.model.BaseModel;
+import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Calendar;
-import org.traccar.model.Device;
-import org.traccar.model.Group;
 import org.traccar.model.Report;
+import org.traccar.model.Server;
 import org.traccar.model.User;
-import org.traccar.reports.common.ReportMailer;
+import org.traccar.reports.common.ReportSchedule;
+import org.traccar.reports.common.ScheduledReportSender;
 import org.traccar.storage.Storage;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -38,59 +36,69 @@ import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 public class TaskReports extends SingleScheduleTask {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TaskReports.class);
 
-    private static final long CHECK_PERIOD_MINUTES = 15;
+    private static final long CHECK_PERIOD_MINUTES = 5;
+    /** Un envío atrasado más que esto (servidor apagado días) se salta en vez de mandarse tarde. */
+    private static final long MAX_DELAY_HOURS = 24;
 
-    private final LogAction actionLogger;
     private final Storage storage;
     private final Injector injector;
 
+    private Date lastCheck = new Date();
+
     @Inject
-    public TaskReports(LogAction actionLogger, Storage storage, Injector injector) {
-        this.actionLogger = actionLogger;
+    public TaskReports(Storage storage, Injector injector) {
         this.storage = storage;
         this.injector = injector;
     }
 
     @Override
     public void schedule(ScheduledExecutorService executor) {
-        executor.scheduleAtFixedRate(this, CHECK_PERIOD_MINUTES, CHECK_PERIOD_MINUTES, TimeUnit.MINUTES);
+        executor.scheduleAtFixedRate(this, 1, CHECK_PERIOD_MINUTES, TimeUnit.MINUTES);
+    }
+
+    public static Date parseLastRun(String value) {
+        if (value == null || value.isEmpty()) {
+            return null;
+        }
+        try {
+            return Date.from(Instant.parse(value));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     @Override
     public void run() {
         Date currentCheck = new Date();
-        Date lastCheck = new Date(System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(CHECK_PERIOD_MINUTES));
+        Date previousCheck = lastCheck;
+        lastCheck = currentCheck;
 
         try {
             for (Report report : storage.getObjects(Report.class, new Request(new Columns.All()))) {
-                Calendar calendar = storage.getObject(Calendar.class, new Request(
-                        new Columns.All(), new Condition.Equals("id", report.getCalendarId())));
-
-                var lastEvents = calendar.findPeriods(lastCheck);
-                var currentEvents = calendar.findPeriods(currentCheck);
-
-                Set<Period<Instant>> finishedEvents = new HashSet<>(lastEvents);
-                finishedEvents.removeAll(currentEvents);
-                for (Period<Instant> period : finishedEvents) {
-                    RequestScoper scope = ServletScopes.scopeRequest(Collections.emptyMap());
-                    try (RequestScoper.CloseableScope ignored = scope.open()) {
-                        executeReport(report, Date.from(period.getStart()), Date.from(period.getEnd()));
+                RequestScoper scope = ServletScopes.scopeRequest(Collections.emptyMap());
+                try (RequestScoper.CloseableScope ignored = scope.open()) {
+                    if (ReportSchedule.isCustom(report)) {
+                        runCustom(report, currentCheck);
+                    } else {
+                        runCalendar(report, previousCheck, currentCheck);
                     }
+                } catch (Exception e) {
+                    LOGGER.warn("Scheduled report {} error", report.getId(), e);
                 }
             }
         } catch (Exception e) {
@@ -98,47 +106,51 @@ public class TaskReports extends SingleScheduleTask {
         }
     }
 
-    private void executeReport(Report report, Date from, Date to) throws StorageException {
-
-        var deviceIds = storage.getObjects(Device.class, new Request(
-                new Columns.Include("id"),
-                new Condition.Permission(Device.class, Report.class, report.getId())))
-                .stream().map(BaseModel::getId).toList();
-        var deviceIdsPart = deviceIds.stream()
-                .map(id -> "deviceId=" + id)
-                .collect(Collectors.joining("&"));
-
-        var groupIds = storage.getObjects(Group.class, new Request(
-                new Columns.Include("id"),
-                new Condition.Permission(Group.class, Report.class, report.getId())))
-                .stream().map(BaseModel::getId).toList();
-        var groupIdsPart = groupIds.stream()
-                .map(id -> "groupId=" + id)
-                .collect(Collectors.joining("&"));
-
-        var users = storage.getObjects(User.class, new Request(
-                new Columns.All(),
-                new Condition.Permission(User.class, Report.class, report.getId())));
-
-        StringBuilder url = new StringBuilder("/reports/");
-        url.append(report.getType()).append('?');
-        if (!deviceIdsPart.isEmpty()) {
-            url.append(deviceIdsPart).append('&');
+    private void runCustom(Report report, Date now) throws StorageException {
+        if (report.getBoolean(ScheduledReportSender.KEY_DISABLED)) {
+            return;
         }
-        if (!groupIdsPart.isEmpty()) {
-            url.append(groupIdsPart).append('&');
+        ScheduledReportSender sender = injector.getInstance(ScheduledReportSender.class);
+        User owner = sender.owner(report);
+        if (owner == null) {
+            return;
         }
-        if (report.hasAttribute("daily")) {
-            url.append("daily=").append(report.getBoolean("daily")).append('&');
+        Server server = storage.getObject(Server.class, new Request(new Columns.All()));
+        ZonedDateTime slot = ReportSchedule.lastSlot(
+                report, now.toInstant().atZone(UserUtil.getTimezone(server, owner).toZoneId()));
+        if (slot == null) {
+            return;
         }
-        url.append("from=").append(URLEncoder.encode(DateUtil.formatDate(from, true), StandardCharsets.UTF_8));
-        url.append('&');
-        url.append("to=").append(URLEncoder.encode(DateUtil.formatDate(to, true), StandardCharsets.UTF_8));
+        Date lastRun = parseLastRun(report.getString(ScheduledReportSender.KEY_LAST_RUN));
+        if (lastRun != null && !slot.toInstant().isAfter(lastRun.toInstant())) {
+            return;
+        }
+        // Se marca antes de enviar: si el envío falla no se reintenta en bucle cada 5 minutos.
+        report.set(ScheduledReportSender.KEY_LAST_RUN, slot.toInstant().toString());
+        storage.updateObject(report, new Request(
+                new Columns.Include("attributes"), new Condition.Equals("id", report.getId())));
+        if (slot.toInstant().isBefore(now.toInstant().minus(MAX_DELAY_HOURS, ChronoUnit.HOURS))) {
+            return;
+        }
+        sender.sendAt(report, Date.from(slot.toInstant()), null);
+    }
 
-        ReportMailer reportMailer = injector.getInstance(ReportMailer.class);
-        for (User user : users) {
-            actionLogger.report(null, user.getId(), true, report.getType(), from, to, deviceIds, groupIds);
-            reportMailer.sendAsync(user, url.toString());
+    private void runCalendar(Report report, Date previousCheck, Date currentCheck) throws StorageException {
+        if (report.getCalendarId() <= 0) {
+            return;
+        }
+        Calendar calendar = storage.getObject(Calendar.class, new Request(
+                new Columns.All(), new Condition.Equals("id", report.getCalendarId())));
+        if (calendar == null) {
+            return;
+        }
+        var lastEvents = calendar.findPeriods(previousCheck);
+        var currentEvents = calendar.findPeriods(currentCheck);
+        Set<Period<Instant>> finishedEvents = new HashSet<>(lastEvents);
+        finishedEvents.removeAll(currentEvents);
+        ScheduledReportSender sender = injector.getInstance(ScheduledReportSender.class);
+        for (Period<Instant> period : finishedEvents) {
+            sender.send(report, Date.from(period.getStart()), Date.from(period.getEnd()), null);
         }
     }
 

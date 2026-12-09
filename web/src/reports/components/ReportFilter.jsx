@@ -79,15 +79,10 @@ const ReportFilter = ({
   const [selectedOption, setSelectedOption] = useState('json');
   const [menuAnchor, setMenuAnchor] = useState(null);
 
-  const [description, setDescription] = useState();
-  const [calendarId, setCalendarId] = useState();
   const onShowRef = useRef(onShow);
 
   const evaluateDisabled = () => {
     if (deviceType === 'single' && !deviceIds.length) {
-      return true;
-    }
-    if (selectedOption === 'schedule' && (!description || !calendarId)) {
       return true;
     }
     return loading;
@@ -95,7 +90,7 @@ const ReportFilter = ({
   const disabled = evaluateDisabled();
   const loaded = from && to && !loading;
 
-  // Acciones del menú «⋮»: el botón principal muestra el reporte (o programa el envío).
+  // Acciones del menú «⋮»: el botón principal muestra el reporte.
   const evaluateOptions = () => {
     const result = [];
     if (selectedOption !== 'json') {
@@ -105,7 +100,7 @@ const ReportFilter = ({
       result.push(['export', t('reportExport'), FileDownloadOutlinedIcon]);
       result.push(['print', t('reportPrint'), PrintOutlinedIcon]);
     }
-    if (onSchedule && !readonly && selectedOption !== 'schedule') {
+    if (onSchedule && !readonly) {
       result.push(['schedule', t('reportSchedule'), ScheduleIcon]);
     }
     return result;
@@ -185,27 +180,16 @@ const ReportFilter = ({
       case 'print':
         window.print();
         break;
+      case 'schedule':
+        onSchedule(deviceIds, groupIds);
+        break;
       default:
         setSelectedOption(type);
         break;
     }
   };
 
-  const onClick = (type) => {
-    switch (type) {
-      case 'schedule':
-        onSchedule(deviceIds, groupIds, {
-          description,
-          calendarId,
-          attributes: {},
-        });
-        break;
-      case 'json':
-      default:
-        showReport();
-        break;
-    }
-  };
+  const onClick = () => showReport();
 
   return (
     <div
@@ -213,7 +197,7 @@ const ReportFilter = ({
         classes.filter,
         vertical && classes.filterVertical,
         wrap && classes.filterWrap,
-        wrap && (period === 'custom' || selectedOption === 'schedule') && classes.filterWrapAlways,
+        wrap && period === 'custom' && classes.filterWrapAlways,
       )}
     >
       {deviceType !== 'none' && (
@@ -252,7 +236,7 @@ const ReportFilter = ({
           />
         </div>
       )}
-      {!noPeriod && selectedOption !== 'schedule' ? (
+      {!noPeriod && (
         <>
           <div className={classes.filterPeriod}>
             <FormControl fullWidth size="small">
@@ -296,28 +280,6 @@ const ReportFilter = ({
             </div>
           )}
         </>
-      ) : (
-        selectedOption === 'schedule' && (
-          <>
-            <div className={classes.filterItem}>
-              <TextField
-                value={description || ''}
-                onChange={(event) => setDescription(event.target.value)}
-                label={t('sharedDescription')}
-                fullWidth
-              />
-            </div>
-            <div className={classes.filterItem}>
-              <SelectField
-                value={calendarId}
-                onChange={(event) => setCalendarId(Number(event.target.value))}
-                endpoint="/api/calendars"
-                label={t('sharedCalendar')}
-                fullWidth
-              />
-            </div>
-          </>
-        )
       )}
       {children}
       <div className={classes.filterAction}>
@@ -326,17 +288,11 @@ const ReportFilter = ({
           variant="contained"
           disableElevation
           disabled={disabled}
-          startIcon={selectedOption === 'schedule' ? <ScheduleIcon /> : <SearchIcon />}
-          onClick={() => onClick(selectedOption)}
+          startIcon={<SearchIcon />}
+          onClick={onClick}
         >
           <Typography variant="button" noWrap>
-            {t(
-              loading
-                ? 'sharedLoading'
-                : selectedOption === 'schedule'
-                  ? 'reportSchedule'
-                  : 'reportShow',
-            )}
+            {t(loading ? 'sharedLoading' : 'reportShow')}
           </Typography>
         </Button>
         {options.length > 0 && (
