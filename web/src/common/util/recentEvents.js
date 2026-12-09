@@ -184,6 +184,7 @@ export const loadRecentEvents = async ({ userId, devices, hours = RECENT_EVENTS_
   const candidates = (await getJson(`/api/reports/events?${query.toString()}`)).filter(
     (event) =>
       event.id &&
+      devices[event.deviceId] &&
       !isDismissed(dismissed, event) &&
       notifications.some((notification) => matchesNotification(notification, event)),
   );

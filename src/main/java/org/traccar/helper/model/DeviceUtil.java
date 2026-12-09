@@ -44,9 +44,13 @@ public final class DeviceUtil {
             Storage storage, long userId,
             Collection<Long> deviceIds, Collection<Long> groupIds) throws StorageException {
 
+        // Los dispositivos deshabilitados quedan fuera de reportes y acciones por grupo;
+        // solo se administran en Ajustes → Dispositivos.
         var devices = storage.getObjects(Device.class, new Request(
                 new Columns.All(),
-                new Condition.Permission(User.class, userId, Device.class)));
+                new Condition.Permission(User.class, userId, Device.class))).stream()
+                .filter(device -> !device.getDisabled())
+                .toList();
 
         if (deviceIds.isEmpty() && groupIds.isEmpty()) {
             return devices;
