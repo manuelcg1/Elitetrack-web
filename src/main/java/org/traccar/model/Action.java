@@ -19,6 +19,7 @@ import org.traccar.storage.QueryIgnore;
 import org.traccar.storage.StorageName;
 
 import java.util.Date;
+import java.util.List;
 
 @StorageName("tc_actions")
 public class Action extends ExtendedModel {
@@ -92,5 +93,62 @@ public class Action extends ExtendedModel {
 
     public void setUserEmail(String userEmail) {
         this.userEmail = userEmail;
+    }
+
+    // Nombres resueltos al consultar la auditoría; no se guardan.
+
+    private String userName;
+
+    @QueryIgnore
+    public String getUserName() {
+        return userName;
+    }
+
+    public void setUserName(String userName) {
+        this.userName = userName;
+    }
+
+    private String objectName;
+
+    @QueryIgnore
+    public String getObjectName() {
+        return objectName;
+    }
+
+    public void setObjectName(String objectName) {
+        this.objectName = objectName;
+    }
+
+    private String ownerName;
+
+    @QueryIgnore
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    public void setOwnerName(String ownerName) {
+        this.ownerName = ownerName;
+    }
+
+    private List<String> deviceNames;
+
+    @QueryIgnore
+    public List<String> getDeviceNames() {
+        return deviceNames;
+    }
+
+    public void setDeviceNames(List<String> deviceNames) {
+        this.deviceNames = deviceNames;
+    }
+
+    private List<String> groupNames;
+
+    @QueryIgnore
+    public List<String> getGroupNames() {
+        return groupNames;
+    }
+
+    public void setGroupNames(List<String> groupNames) {
+        this.groupNames = groupNames;
     }
 }

@@ -21,6 +21,7 @@ import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.TimeZone;
 
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,16 +63,47 @@ public final class LogAction {
     private static final String ACTION_COMMAND = "command";
     private static final String ACTION_REPORT = "report";
 
+    private static final int MAX_TEXT = 200;
+    private static final int MAX_ATTRIBUTES = 3900;
+
     public void create(HttpServletRequest request, long userId, BaseModel object) {
-        logObjectAction(request, ACTION_CREATE, userId, object.getClass(), object.getId());
+        Action action = objectAction(request, ACTION_CREATE, userId, object.getClass(), object.getId());
+        action.set("name", AuditDetails.name(object));
+        storeAction(action);
     }
 
     public void edit(HttpServletRequest request, long userId, BaseModel object) {
-        logObjectAction(request, ACTION_EDIT, userId, object.getClass(), object.getId());
+        edit(request, userId, null, object);
+    }
+
+    /** Con el estado anterior se guarda qué campos cambiaron. */
+    public void edit(HttpServletRequest request, long userId, BaseModel before, BaseModel after) {
+        Action action = objectAction(request, ACTION_EDIT, userId, after.getClass(), after.getId());
+        action.set("name", AuditDetails.name(after));
+        if (before != null) {
+            var changes = AuditDetails.changes(before, after);
+            if (!changes.isEmpty()) {
+                action.getAttributes().put("changes", changes);
+            }
+        }
+        storeAction(action);
     }
 
     public void remove(HttpServletRequest request, long userId, Class<?> clazz, long objectId) {
-        logObjectAction(request, ACTION_REMOVE, userId, clazz, objectId);
+        remove(request, userId, clazz, objectId, null);
+    }
+
+    /** El elemento ya no existirá: se guarda su nombre y sus datos principales. */
+    public void remove(HttpServletRequest request, long userId, Class<?> clazz, long objectId, BaseModel before) {
+        Action action = objectAction(request, ACTION_REMOVE, userId, clazz, objectId);
+        if (before != null) {
+            action.set("name", AuditDetails.name(before));
+            var snapshot = AuditDetails.snapshot(before);
+            if (!snapshot.isEmpty()) {
+                action.getAttributes().put("snapshot", snapshot);
+            }
+        }
+        storeAction(action);
     }
 
     public void link(
@@ -103,9 +135,15 @@ public final class LogAction {
     }
 
     public void failedLogin(HttpServletRequest request) {
+        failedLogin(request, null);
+    }
+
+    public void failedLogin(HttpServletRequest request, String email) {
         Action action = new Action();
         action.setAddress(WebHelper.retrieveRemoteAddress(request));
         action.setActionType(ACTION_DENIED);
+        action.set("email", StringUtils.abbreviate(email, MAX_TEXT));
+        action.set("userAgent", userAgent(request));
         storeAction(action);
 
         LOGGER.info(String.format(
@@ -124,7 +162,15 @@ public final class LogAction {
     }
 
     public void command(HttpServletRequest request, long userId, long groupId, long deviceId, String type) {
+        command(request, userId, groupId, deviceId, type, null);
+    }
+
+    /** result: «sent» si salió al equipo, «queued» si espera a que se conecte. */
+    public void command(
+            HttpServletRequest request, long userId, long groupId, long deviceId, String type, String result) {
         Action action = new Action();
+        action.set("type", type);
+        action.set("result", result);
         action.setAddress(WebHelper.retrieveRemoteAddress(request));
         action.setUserId(userId);
         action.setActionType(ACTION_COMMAND);
@@ -147,7 +193,9 @@ public final class LogAction {
         action.setActionType(ACTION_REPORT);
         action.set("scheduled", scheduled ? true : null);
         action.set("type", report);
-        DateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+        // En UTC e ISO: la web lo muestra en la zona horaria de cada usuario.
+        DateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
+        dateFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
         action.set("from", dateFormat.format(from));
         action.set("to", dateFormat.format(to));
         action.set("devices", deviceIds.toString());
@@ -155,7 +203,7 @@ public final class LogAction {
         storeAction(action);
     }
 
-    private void logObjectAction(
+    private Action objectAction(
             HttpServletRequest request, String actionType, long userId, Class<?> clazz, long objectId) {
         Action action = new Action();
         action.setAddress(WebHelper.retrieveRemoteAddress(request));
@@ -163,7 +211,11 @@ public final class LogAction {
         action.setActionType(actionType);
         action.setObjectType(Introspector.decapitalize(clazz.getSimpleName()));
         action.setObjectId(objectId);
-        storeAction(action);
+        return action;
+    }
+
+    private static String userAgent(HttpServletRequest request) {
+        return request != null ? StringUtils.abbreviate(request.getHeader("User-Agent"), MAX_TEXT) : null;
     }
 
     private void logLinkAction(
@@ -186,10 +238,12 @@ public final class LogAction {
         action.setAddress(WebHelper.retrieveRemoteAddress(request));
         action.setUserId(userId);
         action.setActionType(actionType);
+        action.set("userAgent", userAgent(request));
         storeAction(action);
     }
 
     private void storeAction(Action action) {
+        AuditDetails.fit(action.getAttributes(), MAX_ATTRIBUTES);
         try {
             storage.addObject(action, new Request(new Columns.Exclude("id")));
         } catch (StorageException e) {

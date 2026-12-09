@@ -114,11 +114,13 @@ public class ServerResource extends BaseResource {
     @PUT
     public Response update(Server server) throws Exception {
         permissionsService.checkAdmin(getUserId());
+        Server previous = storage.getObject(Server.class, new Request(
+                new Columns.All(), new Condition.Equals("id", server.getId())));
         storage.updateObject(server, new Request(
                 new Columns.Exclude("id"),
                 new Condition.Equals("id", server.getId())));
         cacheManager.invalidateObject(true, Server.class, server.getId(), ObjectOperation.UPDATE);
-        actionLogger.edit(request, getUserId(), server);
+        actionLogger.edit(request, getUserId(), previous, server);
         return Response.ok(server).build();
     }
 

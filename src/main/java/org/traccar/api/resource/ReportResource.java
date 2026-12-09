@@ -234,6 +234,8 @@ public class ReportResource extends SimpleObjectResource<Report> {
             @QueryParam("deviceId") List<Long> deviceIds,
             @QueryParam("groupId") List<Long> groupIds) throws StorageException {
         permissionsService.checkRestriction(getUserId(), UserRestrictions::getDisableReports);
+        Date now = new Date();
+        actionLogger.report(request, getUserId(), false, "latest", now, now, deviceIds, groupIds);
         Collection<Device> devices = DeviceUtil.getAccessibleDevices(storage, getUserId(), deviceIds, groupIds);
         Set<Long> positionIds = devices.stream()
                 .map(Device::getPositionId)
