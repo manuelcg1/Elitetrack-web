@@ -1,25 +1,12 @@
-import fetchOrThrow from '../../common/util/fetchOrThrow';
-
-export default async (deviceIds, groupIds, report) => {
-  const response = await fetchOrThrow('/api/reports', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(report),
+// Abre el editor de Programados con el tipo de reporte y los vehículos del reporte actual.
+export default (navigate, type, deviceIds, groupIds, extra = {}) => {
+  const params = new URLSearchParams({ new: type });
+  deviceIds.forEach((id) => params.append('deviceId', id));
+  groupIds.forEach((id) => params.append('groupId', id));
+  Object.entries(extra).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      params.set(key, value);
+    }
   });
-  report = await response.json();
-  if (deviceIds.length) {
-    await fetchOrThrow('/api/permissions/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(deviceIds.map((id) => ({ deviceId: id, reportId: report.id }))),
-    });
-  }
-  if (groupIds.length) {
-    await fetchOrThrow('/api/permissions/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(groupIds.map((id) => ({ groupId: id, reportId: report.id }))),
-    });
-  }
-  return null;
+  navigate(`/reports/scheduled?${params.toString()}`);
 };

@@ -1,9 +1,18 @@
-#set($subject = "Report")
-#set($digest = "Scheduled report is ready: $webUrl$reportUrl")
+#set($from = $dateTool.format('yyyy-MM-dd HH:mm', $reportFrom, $locale, $timezone))
+#set($to = $dateTool.format('yyyy-MM-dd HH:mm', $reportTo, $locale, $timezone))
+#set($subject = "$!reportType report: $!reportName")
+#set($digest = "Scheduled report is ready: $!reportName ($from - $to)#if($reportUrl) $webUrl$reportUrl#end")
 <!DOCTYPE html>
 <html>
 <body>
-Scheduled report is ready:<br>
+Scheduled report is ready: <b>$esc.html($!reportName)</b><br>
+Period: $from - $to<br>
+Devices: $esc.html($!reportDevices)<br>
+#if($reportFile)
+Attachment: $esc.html($reportFile)<br>
+#end
+#if($reportUrl)
 <a href="$webUrl$reportUrl">$webUrl$reportUrl</a><br>
+#end
 </body>
 </html>

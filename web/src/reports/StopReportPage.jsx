@@ -180,11 +180,8 @@ const StopReportPage = () => {
     await exportExcel(t('reportStops'), 'stops.xlsx', sheets, theme);
   });
 
-  const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
-    report.type = 'stops';
-    await scheduleReport(deviceIds, groupIds, report);
-    navigate('/reports/scheduled');
-  });
+  const onSchedule = (deviceIds, groupIds) =>
+    scheduleReport(navigate, 'stops', deviceIds, groupIds);
 
   const formatValue = (item, key) => {
     const value = item[key];

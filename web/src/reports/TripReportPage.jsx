@@ -158,11 +158,8 @@ const TripReportPage = () => {
     await exportExcel(t('reportTrips'), 'trips.xlsx', sheets, theme);
   });
 
-  const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
-    report.type = 'trips';
-    await scheduleReport(deviceIds, groupIds, report);
-    navigate('/reports/scheduled');
-  });
+  const onSchedule = (deviceIds, groupIds) =>
+    scheduleReport(navigate, 'trips', deviceIds, groupIds);
 
   const navigateToReplay = (item) => {
     navigate({

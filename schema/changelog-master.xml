@@ -50,5 +50,6 @@
   <include file="changelog-sutran-crc.xml" relativeToChangelogFile="true" />
   <include file="changelog-alert-attention.xml" relativeToChangelogFile="true" />
   <include file="changelog-roles-levels.xml" relativeToChangelogFile="true" />
+  <include file="changelog-scheduled-reports.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>
