@@ -45,9 +45,14 @@ public class AlertNotificationService {
     public static final String CHANNEL_TELEGRAM = "telegram";
     public static final String CHANNEL_PUSH = "push";
 
-    // Notificadores de Traccar que entregan push al celular, en orden de preferencia: "traccar" envía a la
-    // app Traccar Manager; "firebase" queda para una app propia con su proyecto de Firebase.
-    private static final List<String> PUSH_NOTIFICATORS = List.of("traccar", "firebase");
+    // Notificadores que entregan push al celular: "traccar" envía a la app Traccar Manager y "firebase" a la
+    // app EliteTrack. Ambos usan notificationTokens y cada uno borra los tokens que su servicio no reconoce,
+    // así que cada usuario recibe por uno solo: "firebase" si tiene pushApp = elitetrack, si no "traccar".
+    // Si el preferido no está en notificator.types se usa el otro (no hay nada que borrar en ese caso).
+    public static final String PUSH_APP_ATTRIBUTE = "pushApp";
+    public static final String PUSH_APP_ELITETRACK = "elitetrack";
+    private static final String PUSH_NOTIFICATOR_TRACCAR = "traccar";
+    private static final String PUSH_NOTIFICATOR_FIREBASE = "firebase";
     private static final String PUSH_TOKENS_ATTRIBUTE = "notificationTokens";
     private static final DateTimeFormatter PUSH_DATE_TIME_FORMAT = DateTimeFormatter
             .ofPattern("dd/MM hh:mm", Locale.ROOT)
@@ -147,7 +152,7 @@ public class AlertNotificationService {
             NotificationMessage message = new NotificationMessage(
                     buildPushTitle(alert, alertEvent), body, body, isPriority(alertEvent));
 
-            Notificator notificator = null;
+            Map<String, Notificator> notificators = new java.util.HashMap<>();
             for (User user : users) {
                 String deliveryKey = alertEvent.getId() + ":" + user.getId() + ":" + CHANNEL_PUSH;
                 synchronized (deliveredEvents) {
@@ -166,13 +171,11 @@ public class AlertNotificationService {
                         skippedNoPermission++;
                         continue;
                     }
+                    Notificator notificator = getPushNotificator(user, notificators);
                     if (notificator == null) {
-                        notificator = getPushNotificator();
-                        if (notificator == null) {
-                            LOGGER.warn("Push alert {} not sent: enable traccar or firebase in notificator.types",
-                                    alert.getId());
-                            return;
-                        }
+                        LOGGER.warn("Push alert {} not sent: enable traccar or firebase in notificator.types",
+                                alert.getId());
+                        return;
                     }
                     notificator.send(user, message, null, null);
                     sent++;
@@ -191,12 +194,28 @@ public class AlertNotificationService {
         }
     }
 
-    private Notificator getPushNotificator() {
-        for (String type : PUSH_NOTIFICATORS) {
-            try {
-                return notificatorManager.getNotificator(type);
-            } catch (RuntimeException e) {
-                // notificador no habilitado en notificator.types; se prueba el siguiente
+    static boolean usesEliteTrackApp(User user) {
+        return user.hasAttribute(PUSH_APP_ATTRIBUTE)
+                && PUSH_APP_ELITETRACK.equalsIgnoreCase(user.getString(PUSH_APP_ATTRIBUTE).trim());
+    }
+
+    private Notificator getPushNotificator(User user, Map<String, Notificator> notificators) {
+        List<String> types = usesEliteTrackApp(user)
+                ? List.of(PUSH_NOTIFICATOR_FIREBASE, PUSH_NOTIFICATOR_TRACCAR)
+                : List.of(PUSH_NOTIFICATOR_TRACCAR, PUSH_NOTIFICATOR_FIREBASE);
+        for (String type : types) {
+            if (!notificators.containsKey(type)) {
+                Notificator notificator;
+                try {
+                    notificator = notificatorManager.getNotificator(type);
+                } catch (RuntimeException e) {
+                    notificator = null; // notificador no habilitado en notificator.types
+                }
+                notificators.put(type, notificator);
+            }
+            Notificator notificator = notificators.get(type);
+            if (notificator != null) {
+                return notificator;
             }
         }
         return null;

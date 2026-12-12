@@ -76,8 +76,10 @@ migrar sin cortar los push a nadie, cada notificación debe tener solo usuarios 
 4. Duplica las notificaciones que el usuario recibe por `traccar` y marca en la copia el canal
    `firebase` en lugar de `traccar` (deja `web` si lo tenía). Vincula al usuario con la copia y
    desvincúlalo de la original.
-5. Prueba con un evento del ensayo o del equipo que el push llegue con el sonido de la empresa.
-6. Cuando ya no queden usuarios en las notificaciones con `traccar`, bórralas y quita `traccar`
+5. En los atributos del usuario agrega `pushApp` con valor `elitetrack`. Así el interruptor **Push**
+   del módulo Alertas le envía por `firebase`; sin ese atributo le envía por `traccar` (Traccar Manager).
+6. Prueba con un evento del ensayo o del equipo que el push llegue con el sonido de la empresa.
+7. Cuando ya no queden usuarios en las notificaciones con `traccar`, bórralas y quita `traccar`
    de `notificator.types`.
 
 Ejemplo de estado intermedio correcto:
@@ -86,6 +88,13 @@ Ejemplo de estado intermedio correcto:
 | --- | --- | --- |
 | Jammer y batería (Traccar Manager) | `traccar,web` | Usuarios aún sin migrar |
 | Jammer y batería (EliteTrack) | `firebase,web` | Usuarios ya migrados |
+
+### Push del módulo Alertas
+
+El interruptor **Push** de Alertas no tiene canales para marcar: elige por usuario. Con el atributo
+de usuario `pushApp` = `elitetrack` envía por `firebase`; sin él, por `traccar`. Si solo uno de los
+dos está en `notificator.types`, usa ese para todos. Olvidar el atributo en un usuario migrado hace
+que traccar.org le borre el token de la app de EliteTrack.
 
 ## Logo a color: avisos como "datos" (opcional)
 
