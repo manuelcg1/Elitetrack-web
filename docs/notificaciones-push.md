@@ -141,3 +141,8 @@ curl -s "$U&out1=false&alarm=powerCut"           # → Desconexión de batería
 
 No uses las plantillas de `prototipos/`: son una versión anterior, sin el pie del correo
 y con km/h fijo. Las vigentes son las de `templates/notifications/es/`.
+
+## Push con el sonido de EliteTrack
+
+Para enviar los push a la app propia con el sonido de la empresa (canal `firebase`), ver
+`push-firebase-sonido-propio.md`. No actives `traccar` y `firebase` en la misma notificación.

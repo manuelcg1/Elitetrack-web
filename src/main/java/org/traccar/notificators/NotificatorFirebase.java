@@ -23,6 +23,7 @@ import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
+import com.google.firebase.messaging.ApsAlert;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
@@ -52,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
 
 @Singleton
 public class NotificatorFirebase extends Notificator {
@@ -61,15 +63,31 @@ public class NotificatorFirebase extends Notificator {
     private final Storage storage;
     private final CacheManager cacheManager;
     private final FirebaseMessaging firebaseMessaging;
+    private final String androidChannel;
+    private final String sound;
+    private final boolean androidDataOnly;
 
     @Inject
     public NotificatorFirebase(
             Config config, NotificationFormatter notificationFormatter,
             Storage storage, CacheManager cacheManager) throws IOException {
+        this(config, notificationFormatter, storage, cacheManager, createMessaging(config));
+    }
+
+    NotificatorFirebase(
+            Config config, NotificationFormatter notificationFormatter,
+            Storage storage, CacheManager cacheManager, FirebaseMessaging firebaseMessaging) {
         super(notificationFormatter);
         this.storage = storage;
         this.cacheManager = cacheManager;
+        this.firebaseMessaging = firebaseMessaging;
+        this.androidChannel = emptyToNull(config.getString(Keys.NOTIFICATOR_FIREBASE_ANDROID_CHANNEL));
+        this.sound = Objects.requireNonNullElse(
+                emptyToNull(config.getString(Keys.NOTIFICATOR_FIREBASE_SOUND)), "default");
+        this.androidDataOnly = config.getBoolean(Keys.NOTIFICATOR_FIREBASE_ANDROID_DATA_ONLY);
+    }
 
+    private static FirebaseMessaging createMessaging(Config config) throws IOException {
         InputStream serviceAccount = new ByteArrayInputStream(
                 config.getString(Keys.NOTIFICATOR_FIREBASE_SERVICE_ACCOUNT).getBytes());
 
@@ -77,8 +95,67 @@ public class NotificatorFirebase extends Notificator {
                 .setCredentials(GoogleCredentials.fromStream(serviceAccount))
                 .build();
 
-        firebaseMessaging = FirebaseMessaging.getInstance(
+        return FirebaseMessaging.getInstance(
                 FirebaseApp.initializeApp(options, "manager"));
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private MulticastMessage.Builder notificationMessage(NotificationMessage message) {
+        var androidNotification = AndroidNotification.builder().setSound(sound);
+        if (androidChannel != null) {
+            androidNotification.setChannelId(androidChannel);
+        }
+
+        var androidConfig = AndroidConfig.builder()
+                .setNotification(androidNotification.build());
+
+        var apnsConfig = ApnsConfig.builder()
+                .setAps(Aps.builder().setSound(sound).build());
+
+        if (message.priority()) {
+            androidConfig.setPriority(AndroidConfig.Priority.HIGH);
+            apnsConfig.putHeader("apns-priority", "10");
+        }
+
+        return MulticastMessage.builder()
+                .setNotification(com.google.firebase.messaging.Notification.builder()
+                        .setTitle(message.subject())
+                        .setBody(message.digest())
+                        .build())
+                .setAndroidConfig(androidConfig.build())
+                .setApnsConfig(apnsConfig.build());
+    }
+
+    /**
+     * Android gets only data (the app draws the notification); iOS keeps the alert in the APNs payload.
+     */
+    private MulticastMessage.Builder dataOnlyMessage(NotificationMessage message) {
+        var apnsConfig = ApnsConfig.builder()
+                .setAps(Aps.builder()
+                        .setAlert(ApsAlert.builder()
+                                .setTitle(message.subject())
+                                .setBody(message.digest())
+                                .build())
+                        .setSound(sound)
+                        .build());
+        if (message.priority()) {
+            apnsConfig.putHeader("apns-priority", "10");
+        }
+
+        var builder = MulticastMessage.builder()
+                .setAndroidConfig(AndroidConfig.builder()
+                        .setPriority(AndroidConfig.Priority.HIGH)
+                        .build())
+                .setApnsConfig(apnsConfig.build())
+                .putData("title", Objects.requireNonNullElse(message.subject(), ""))
+                .putData("body", Objects.requireNonNullElse(message.digest(), ""));
+        if (androidChannel != null) {
+            builder.putData("channel", androidChannel);
+        }
+        return builder;
     }
 
     @Override
@@ -88,25 +165,10 @@ public class NotificatorFirebase extends Notificator {
             List<String> registrationTokens = new ArrayList<>(
                     Arrays.asList(user.getString("notificationTokens").split("[, ]")));
 
-            var androidConfig = AndroidConfig.builder()
-                    .setNotification(AndroidNotification.builder().setSound("default").build());
-
-            var apnsConfig = ApnsConfig.builder()
-                    .setAps(Aps.builder().setSound("default").build());
-
-            if (message.priority()) {
-                androidConfig.setPriority(AndroidConfig.Priority.HIGH);
-                apnsConfig.putHeader("apns-priority", "10");
-            }
-
-            var messageBuilder = MulticastMessage.builder()
-                    .setNotification(com.google.firebase.messaging.Notification.builder()
-                            .setTitle(message.subject())
-                            .setBody(message.digest())
-                            .build())
-                    .setAndroidConfig(androidConfig.build())
-                    .setApnsConfig(apnsConfig.build())
-                    .addAllTokens(registrationTokens);
+            var messageBuilder = androidDataOnly
+                    ? dataOnlyMessage(message)
+                    : notificationMessage(message);
+            messageBuilder.addAllTokens(registrationTokens);
 
             if (event != null) {
                 messageBuilder.putData("eventId", String.valueOf(event.getId()));
