@@ -1374,6 +1374,24 @@ public final class Keys {
             List.of(KeyType.CONFIG));
 
     /**
+     * Android notification channel id for Firebase push notifications. It must match a channel that the mobile app
+     * creates, for example 'alertas_elitetrack'. On Android 8 and later the channel decides the sound. If not set,
+     * no channel is sent and the app uses its default channel.
+     */
+    public static final ConfigKey<String> NOTIFICATOR_FIREBASE_ANDROID_CHANNEL = new StringConfigKey(
+            "notificator.firebase.androidChannel",
+            List.of(KeyType.CONFIG));
+
+    /**
+     * Sound for Firebase push notifications on Android (before 8) and iOS. Name of a sound file bundled in the app
+     * (on Android without extension, from res/raw). Default value is 'default', the system notification sound.
+     */
+    public static final ConfigKey<String> NOTIFICATOR_FIREBASE_SOUND = new StringConfigKey(
+            "notificator.firebase.sound",
+            List.of(KeyType.CONFIG),
+            "default");
+
+    /**
      * Pushover notification user name.
      */
     public static final ConfigKey<String> NOTIFICATOR_PUSHOVER_USER = new StringConfigKey(

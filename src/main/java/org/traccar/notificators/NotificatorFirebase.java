@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
 
 @Singleton
 public class NotificatorFirebase extends Notificator {
@@ -61,15 +62,29 @@ public class NotificatorFirebase extends Notificator {
     private final Storage storage;
     private final CacheManager cacheManager;
     private final FirebaseMessaging firebaseMessaging;
+    private final String androidChannel;
+    private final String sound;
 
     @Inject
     public NotificatorFirebase(
             Config config, NotificationFormatter notificationFormatter,
             Storage storage, CacheManager cacheManager) throws IOException {
+        this(config, notificationFormatter, storage, cacheManager, createMessaging(config));
+    }
+
+    NotificatorFirebase(
+            Config config, NotificationFormatter notificationFormatter,
+            Storage storage, CacheManager cacheManager, FirebaseMessaging firebaseMessaging) {
         super(notificationFormatter);
         this.storage = storage;
         this.cacheManager = cacheManager;
+        this.firebaseMessaging = firebaseMessaging;
+        this.androidChannel = emptyToNull(config.getString(Keys.NOTIFICATOR_FIREBASE_ANDROID_CHANNEL));
+        this.sound = Objects.requireNonNullElse(
+                emptyToNull(config.getString(Keys.NOTIFICATOR_FIREBASE_SOUND)), "default");
+    }
 
+    private static FirebaseMessaging createMessaging(Config config) throws IOException {
         InputStream serviceAccount = new ByteArrayInputStream(
                 config.getString(Keys.NOTIFICATOR_FIREBASE_SERVICE_ACCOUNT).getBytes());
 
@@ -77,8 +92,12 @@ public class NotificatorFirebase extends Notificator {
                 .setCredentials(GoogleCredentials.fromStream(serviceAccount))
                 .build();
 
-        firebaseMessaging = FirebaseMessaging.getInstance(
+        return FirebaseMessaging.getInstance(
                 FirebaseApp.initializeApp(options, "manager"));
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @Override
@@ -88,11 +107,16 @@ public class NotificatorFirebase extends Notificator {
             List<String> registrationTokens = new ArrayList<>(
                     Arrays.asList(user.getString("notificationTokens").split("[, ]")));
 
+            var androidNotification = AndroidNotification.builder().setSound(sound);
+            if (androidChannel != null) {
+                androidNotification.setChannelId(androidChannel);
+            }
+
             var androidConfig = AndroidConfig.builder()
-                    .setNotification(AndroidNotification.builder().setSound("default").build());
+                    .setNotification(androidNotification.build());
 
             var apnsConfig = ApnsConfig.builder()
-                    .setAps(Aps.builder().setSound("default").build());
+                    .setAps(Aps.builder().setSound(sound).build());
 
             if (message.priority()) {
                 androidConfig.setPriority(AndroidConfig.Priority.HIGH);
