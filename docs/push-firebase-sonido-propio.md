@@ -87,6 +87,29 @@ Ejemplo de estado intermedio correcto:
 | Jammer y batería (Traccar Manager) | `traccar,web` | Usuarios aún sin migrar |
 | Jammer y batería (EliteTrack) | `firebase,web` | Usuarios ya migrados |
 
+## Logo a color: avisos como "datos" (opcional)
+
+Android dibuja con un solo color el ícono pequeño de cualquier aviso. Para que el aviso muestre
+además el logo de EliteTrack a color (a la derecha), la app tiene que dibujarlo ella misma. Eso
+solo es posible con la app cerrada si el servidor envía el aviso como "datos":
+
+```xml
+<entry key='notificator.firebase.androidDataOnly'>true</entry>
+```
+
+Con la clave en `true`, a Android le llega solo `title`, `body`, `eventId` y `channel` con
+prioridad alta, y la app EliteTrack (versión 1.2.0 o posterior) muestra el aviso con el canal
+`alertas_elitetrack`, su sonido, el ícono en verde de marca y el logo a color. En iOS no cambia
+nada: sigue llegando la alerta normal.
+
+Importante:
+
+- Solo sirve para la app EliteTrack. Una app que no maneje mensajes de datos no mostraría nada,
+  pero el canal `firebase` solo llega a tokens del proyecto `elitetrack-app`, así que Traccar
+  Manager (canal `traccar`) no se ve afectado.
+- Probar primero en el ensayo. Sin la clave, o con `false`, el envío es igual que antes.
+- Para volver atrás basta con borrar la clave y reiniciar Traccar.
+
 ## Volver atrás
 
 Quita `firebase` de `notificator.types` y las dos claves nuevas, reinicia Traccar, y vuelve a

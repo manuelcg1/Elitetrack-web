@@ -1383,6 +1383,17 @@ public final class Keys {
             List.of(KeyType.CONFIG));
 
     /**
+     * Send Firebase push notifications to Android as data-only messages (title, body and eventId in the data
+     * payload, high priority). The mobile app then draws the notification itself, for example with the color logo as
+     * large icon. Only for an app that handles data messages, such as the EliteTrack app: other apps would show
+     * nothing. iOS keeps a normal alert. Default value is false.
+     */
+    public static final ConfigKey<Boolean> NOTIFICATOR_FIREBASE_ANDROID_DATA_ONLY = new BooleanConfigKey(
+            "notificator.firebase.androidDataOnly",
+            List.of(KeyType.CONFIG),
+            false);
+
+    /**
      * Sound for Firebase push notifications on Android (before 8) and iOS. Name of a sound file bundled in the app
      * (on Android without extension, from res/raw). Default value is 'default', the system notification sound.
      */

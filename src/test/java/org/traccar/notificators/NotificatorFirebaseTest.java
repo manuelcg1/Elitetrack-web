@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -36,7 +37,12 @@ public class NotificatorFirebaseTest {
     }
 
     private MulticastMessage send(String channel, String sound) throws Exception {
+        return send(channel, sound, false);
+    }
+
+    private MulticastMessage send(String channel, String sound, boolean dataOnly) throws Exception {
         Config config = mock(Config.class);
+        when(config.getBoolean(Keys.NOTIFICATOR_FIREBASE_ANDROID_DATA_ONLY)).thenReturn(dataOnly);
         when(config.getString(Keys.NOTIFICATOR_FIREBASE_ANDROID_CHANNEL)).thenReturn(channel);
         when(config.getString(Keys.NOTIFICATOR_FIREBASE_SOUND)).thenReturn(sound);
 
@@ -98,6 +104,33 @@ public class NotificatorFirebaseTest {
         AndroidNotification notification = android(message);
         assertNull(field(notification, "channelId"));
         assertEquals("default", field(notification, "sound"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testAndroidDataOnly() throws Exception {
+        MulticastMessage message = send("alertas_elitetrack", "alerta_elitetrack", true);
+        assertNull(field(message, "notification"));
+
+        AndroidConfig androidConfig = (AndroidConfig) field(message, "androidConfig");
+        assertNull(field(androidConfig, "notification"));
+        assertEquals("high", field(androidConfig, "priority"));
+
+        Map<String, String> data = (Map<String, String>) field(message, "data");
+        assertEquals("title", data.get("title"));
+        assertEquals("body", data.get("body"));
+        assertEquals("alertas_elitetrack", data.get("channel"));
+
+        ApnsConfig apnsConfig = (ApnsConfig) field(message, "apnsConfig");
+        Map<String, Object> payload = (Map<String, Object>) field(apnsConfig, "payload");
+        assertNotNull(payload.get("aps"));
+        assertEquals("alerta_elitetrack", apnsSound(message));
+    }
+
+    @Test
+    public void testNotificationByDefault() throws Exception {
+        MulticastMessage message = send("alertas_elitetrack", "alerta_elitetrack", false);
+        assertNotNull(field(message, "notification"));
     }
 
 }
