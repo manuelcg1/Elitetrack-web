@@ -113,7 +113,9 @@ Empieza con tu propio usuario o uno de confianza:
 4. Ajustes → Notificaciones: duplica la notificación que recibe ese usuario (por ejemplo, Jammer y
    batería) y en la copia marca `firebase` en lugar de `traccar` (deja `web`). Vincula al usuario
    con la copia y desvincúlalo de la original.
-5. Provoca un evento real o espera uno y confirma que el push llega con el sonido de la empresa y
+5. En Atributos del usuario agrega `pushApp` con valor `elitetrack`. Sin él, el interruptor **Push**
+   del módulo Alertas le envía por `traccar` y traccar.org le borra el token de la app de EliteTrack.
+6. Provoca un evento real o espera uno y confirma que el push llega con el sonido de la empresa y
    que al tocarlo abre el evento. Si no llega, mira el log:
 
    ```bash
@@ -122,7 +124,7 @@ Empieza con tu propio usuario o uno de confianza:
 
 ## 7. Migrar al resto, usuario por usuario
 
-Repite el paso 6 (puntos 1 a 4) con cada usuario. Regla fija:
+Repite el paso 6 (puntos 1 a 5) con cada usuario. Regla fija:
 
 **Nunca marques `traccar` y `firebase` en la misma notificación.** Los dos usan `notificationTokens`
 y cada uno borra los tokens que no reconoce, así que el usuario dejaría de recibir push.

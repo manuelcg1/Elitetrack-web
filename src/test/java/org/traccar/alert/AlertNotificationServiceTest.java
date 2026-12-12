@@ -401,6 +401,49 @@ public class AlertNotificationServiceTest {
     }
 
     @Test
+    public void testPushChoosesNotificatorPerUserApp() throws Exception {
+        Storage storage = mock(Storage.class);
+        ExecutorService executor = mock(ExecutorService.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Runnable.class).run();
+            return null;
+        }).when(executor).execute(any(Runnable.class));
+        AlertRecipientRepository repository = mock(AlertRecipientRepository.class);
+        when(repository.getUserIds(9)).thenReturn(List.of(1L, 2L));
+        User manager1 = new User();
+        manager1.setId(1);
+        manager1.set("notificationTokens", "traccar-manager-token");
+        User elite = new User();
+        elite.setId(2);
+        elite.set("notificationTokens", "elitetrack-token");
+        elite.set("pushApp", " EliteTrack ");
+        when(storage.getObjects(eq(User.class), any(Request.class))).thenReturn(List.of(manager1, elite));
+        AlertSecurity security = mock(AlertSecurity.class);
+        when(security.canAccessDevice(anyLong(), anyLong())).thenReturn(true);
+        when(security.canReadEvent(anyLong(), any(AlertEvent.class))).thenReturn(true);
+        NotificatorManager manager = mock(NotificatorManager.class);
+        Notificator traccar = mock(Notificator.class);
+        Notificator firebase = mock(Notificator.class);
+        when(manager.getNotificator("traccar")).thenReturn(traccar);
+        when(manager.getNotificator("firebase")).thenReturn(firebase);
+
+        AlertNotificationService service = new AlertNotificationService(
+                storage, mock(CacheManager.class), manager, executor, repository, security);
+        Alert alert = new Alert();
+        alert.setId(9);
+        alert.set("notifications", "push");
+        AlertEvent event = new AlertEvent();
+        event.setId(70);
+        event.setDeviceId(10);
+        service.sendAsync(alert, event);
+
+        verify(traccar).send(eq(manager1), any(NotificationMessage.class), eq(null), eq(null));
+        verify(traccar, never()).send(eq(elite), any(NotificationMessage.class), any(), any());
+        verify(firebase).send(eq(elite), any(NotificationMessage.class), eq(null), eq(null));
+        verify(firebase, never()).send(eq(manager1), any(NotificationMessage.class), any(), any());
+    }
+
+    @Test
     public void testRecipientWithoutDevicePermissionIsSkipped() throws Exception {
         Storage storage = mock(Storage.class);
         ExecutorService executor = mock(ExecutorService.class);
