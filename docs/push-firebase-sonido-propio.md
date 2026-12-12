@@ -5,7 +5,7 @@ app oficial Traccar Manager, que solo reproduce el sonido del sistema. Para usar
 empresa, los push deben salir por el canal `firebase` hacia la app propia de EliteTrack, con un
 proyecto Firebase propio.
 
-Este documento cubre solo el servidor. La app (canal Android con el sonido en `res/raw`) es otra etapa.
+Este documento cubre solo el servidor. Los pasos para producción están en `push-firebase-produccion.md`. La app (canal Android con el sonido en `res/raw`) es otra etapa.
 
 ## Claves de `traccar.xml`
 
