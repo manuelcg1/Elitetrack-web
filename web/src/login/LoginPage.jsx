@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Select,
   MenuItem,
@@ -13,6 +13,7 @@ import {
   Box,
   Typography,
   Divider,
+  CircularProgress,
 } from '@mui/material';
 import CountryFlag from 'react-country-flag';
 import { makeStyles } from 'tss-react/mui';
@@ -21,11 +22,15 @@ import VpnLockIcon from '@mui/icons-material/VpnLock';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { sessionActions } from '../store';
 import { useLocalization, useTranslation } from '../common/components/LocalizationProvider';
-import LoginLayout from './LoginLayout';
+import LoginLayout, { BRAND } from './LoginLayout';
+import isotipoNavy from '../resources/images/login/isotipo-navy.svg';
+import isotipoBlanco from '../resources/images/login/isotipo-blanco.svg';
 import usePersistedState from '../common/util/usePersistedState';
 import {
   generateLoginToken,
@@ -37,117 +42,147 @@ import { useCatch } from '../reactHelper';
 import QrCodeDialog from '../common/components/QrCodeDialog';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 
-// ── Tokens de marca ───────────────────────────────────────────────────────────
-const ET = {
-  green: '#00E65B',
-  greenDark: '#00B848',
-  dark: '#212529',
-  silver: '#4A5056',
-};
+const YEAR = new Date().getFullYear();
 
-const useStyles = makeStyles()((theme) => ({
-  // Controles flotantes (idioma, QR, servidor)
-  options: {
-    position: 'fixed',
-    top: theme.spacing(2),
-    right: theme.spacing(2),
-    display: 'flex',
-    flexDirection: 'row',
-    gap: theme.spacing(1),
-    zIndex: 10,
-  },
-
-  // Logo + nombre de marca
-  brandHeader: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: theme.spacing(1),
-    marginBottom: theme.spacing(3.5),
-  },
-  logoBox: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandName: {
-    fontSize: '1.5rem',
-    fontWeight: 800,
-    letterSpacing: '-0.03em',
-    lineHeight: 1,
-  },
-  brandElite: { color: ET.green },
-  brandTrack: { color: theme.palette.text.primary },
-  brandTagline: {
-    fontSize: '0.72rem',
-    fontWeight: 600,
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-    color: theme.palette.text.secondary,
-  },
-
-  // Campos del formulario
-  fields: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: theme.spacing(2),
-    marginBottom: theme.spacing(1),
-  },
-
-  // Botón principal
-  submitButton: {
-    padding: '11px',
-    fontSize: '0.95rem',
-    fontWeight: 700,
-    letterSpacing: '0.01em',
-    background: `linear-gradient(135deg, ${ET.green} 0%, ${ET.greenDark} 100%)`,
-    color: ET.dark,
-    borderRadius: 10,
-    marginTop: theme.spacing(1),
-    '&:hover': {
-      background: `linear-gradient(135deg, #1AFF70 0%, ${ET.green} 100%)`,
-      boxShadow: `0 4px 20px rgba(0,230,91,0.35)`,
+const useStyles = makeStyles()((theme) => {
+  const ink = theme.palette.mode === 'dark' ? '#FFFFFF' : BRAND.navy;
+  return {
+    // Controles flotantes (idioma, QR, servidor)
+    options: {
+      position: 'fixed',
+      top: theme.spacing(2),
+      right: theme.spacing(2),
+      display: 'flex',
+      flexDirection: 'row',
+      gap: theme.spacing(1),
+      zIndex: 10,
+      [theme.breakpoints.down('sm')]: {
+        '& .MuiIconButton-root': { color: '#FFFFFF' },
+      },
     },
-    '&:disabled': {
-      background: theme.palette.mode === 'dark' ? 'rgba(0,230,91,0.12)' : 'rgba(0,230,91,0.20)',
-      color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.25)' : 'rgba(33,37,41,0.35)',
+
+    // Isotipo + título
+    head: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: theme.spacing(1.75),
+      marginBottom: theme.spacing(3),
+      [theme.breakpoints.down('sm')]: {
+        justifyContent: 'center',
+        textAlign: 'center',
+        marginBottom: theme.spacing(2.5),
+      },
     },
-  },
+    headLogo: {
+      width: 54,
+      height: 54,
+      [theme.breakpoints.down('sm')]: { display: 'none' },
+    },
+    title: {
+      fontSize: '1.6rem',
+      fontWeight: 800,
+      letterSpacing: '-0.02em',
+      lineHeight: 1.15,
+      color: ink,
+      [theme.breakpoints.down('sm')]: { fontSize: '1.4rem' },
+    },
+    tagline: {
+      fontSize: '0.875rem',
+      color: theme.palette.text.secondary,
+    },
 
-  // Botón OpenID
-  openIdButton: {
-    padding: '11px',
-    borderRadius: 10,
-    borderWidth: '1.5px',
-    fontWeight: 600,
-    '&:hover': { borderWidth: '1.5px' },
-  },
+    // Campos del formulario
+    fields: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: theme.spacing(2),
+      marginBottom: theme.spacing(1),
+      '& .MuiOutlinedInput-root': {
+        borderRadius: 14,
+        transition: 'box-shadow 0.15s',
+        '&.Mui-focused': { boxShadow: '0 0 0 4px rgba(57,255,20,0.25)' },
+        '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: ink, borderWidth: 1.5 },
+        '&.Mui-error.Mui-focused': { boxShadow: '0 0 0 4px rgba(239,68,68,0.12)' },
+        '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: theme.palette.error.main },
+      },
+      '& .MuiInputLabel-root.Mui-focused:not(.Mui-error)': { color: ink, fontWeight: 600 },
+      '& .MuiInputAdornment-positionStart': { color: theme.palette.text.secondary },
+    },
 
-  // Links de registro / reset
-  linksRow: {
-    display: 'flex',
-    justifyContent: 'center',
-    gap: theme.spacing(3),
-    marginTop: theme.spacing(2),
-  },
-  link: {
-    cursor: 'pointer',
-    fontSize: '0.82rem',
-    fontWeight: 500,
-    color: theme.palette.text.secondary,
-    transition: 'color 0.15s',
-    '&:hover': { color: ET.green },
-  },
-  dividerLabel: {
-    fontSize: '0.75rem',
-    color: theme.palette.text.secondary,
-    padding: theme.spacing(0, 1.5),
-  },
-  flag: { marginRight: theme.spacing(1) },
-}));
+    resetRow: {
+      display: 'flex',
+      justifyContent: 'flex-end',
+      marginTop: theme.spacing(-0.5),
+    },
+
+    // Botón principal
+    submitButton: {
+      height: 52,
+      fontSize: '0.95rem',
+      fontWeight: 800,
+      letterSpacing: '0.01em',
+      textTransform: 'none',
+      background: BRAND.green,
+      color: BRAND.navy,
+      borderRadius: 14,
+      boxShadow: '0 10px 24px rgba(57,255,20,0.30)',
+      marginTop: theme.spacing(0.5),
+      '&:hover': {
+        background: BRAND.green,
+        filter: 'brightness(1.05)',
+        boxShadow: '0 12px 28px rgba(57,255,20,0.40)',
+      },
+      '&:disabled': {
+        background: theme.palette.mode === 'dark' ? 'rgba(57,255,20,0.12)' : '#E3F9DC',
+        color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.35)' : '#7A8796',
+        boxShadow: 'none',
+      },
+    },
+
+    // Botón OpenID
+    openIdButton: {
+      height: 48,
+      borderRadius: 14,
+      borderWidth: '1.5px',
+      borderColor: theme.palette.divider,
+      color: ink,
+      fontWeight: 700,
+      textTransform: 'none',
+      '&:hover': { borderWidth: '1.5px', borderColor: ink, background: 'transparent' },
+    },
+
+    // Links de registro / reset
+    linksRow: {
+      display: 'flex',
+      justifyContent: 'center',
+      gap: theme.spacing(3),
+      marginTop: theme.spacing(2),
+    },
+    link: {
+      cursor: 'pointer',
+      fontSize: '0.82rem',
+      fontWeight: 700,
+      color: ink,
+      borderBottom: `2px solid ${BRAND.green}`,
+      '&:hover': { background: 'rgba(57,255,20,0.15)' },
+    },
+    dividerLabel: {
+      fontSize: '0.75rem',
+      color: theme.palette.text.secondary,
+      padding: theme.spacing(0, 1.5),
+    },
+    legal: {
+      textAlign: 'center',
+      fontSize: '0.75rem',
+      color: theme.palette.text.secondary,
+      marginTop: theme.spacing(3),
+    },
+    flag: { marginRight: theme.spacing(1) },
+  };
+});
 
 const LoginPage = () => {
-  const { classes } = useStyles();
+  const { classes, theme } = useStyles();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const t = useTranslation();
@@ -168,6 +203,8 @@ const LoginPage = () => {
   const [showQr, setShowQr] = useState(false);
   const [codeEnabled, setCodeEnabled] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const fieldsRef = useRef(null);
 
   const registrationEnabled = useSelector((state) => state.session.server.registration);
   const languageEnabled = useSelector((state) => {
@@ -186,6 +223,7 @@ const LoginPage = () => {
   const handlePasswordLogin = async (event) => {
     event.preventDefault();
     setFailed(false);
+    setLoading(true);
     try {
       const query = `email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`;
       const body = code.length ? `${query}&code=${code}` : query;
@@ -208,6 +246,12 @@ const LoginPage = () => {
     } catch {
       setFailed(true);
       setPassword('');
+      fieldsRef.current?.animate(
+        [0, -6, 6, -6, 6, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        { duration: 350 },
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -275,28 +319,24 @@ const LoginPage = () => {
         )}
       </div>
 
-      {/* Logo + nombre de marca */}
-      <div className={classes.brandHeader}>
-        <Box className={classes.logoBox}>
-          <Box
-            component="img"
-            src="/logo.svg"
-            alt="EliteTrack"
-            sx={{ width: 80, height: 80, objectFit: 'contain' }}
-          />
-        </Box>
-        <Box sx={{ textAlign: 'center' }}>
-          <Typography className={classes.brandName}>
-            <span className={classes.brandElite}>ELITE</span>
-            <span className={classes.brandTrack}>TRACK</span>
+      {/* Isotipo + título */}
+      <div className={classes.head}>
+        <img
+          className={classes.headLogo}
+          src={theme.palette.mode === 'dark' ? isotipoBlanco : isotipoNavy}
+          alt="EliteTrack"
+        />
+        <div>
+          <Typography component="h2" className={classes.title}>
+            Iniciar sesión
           </Typography>
-          <Typography className={classes.brandTagline}>Sistema de rastreo GPS</Typography>
-        </Box>
+          <Typography className={classes.tagline}>Sistema de rastreo GPS</Typography>
+        </div>
       </div>
 
       {/* Campos del formulario */}
       {!openIdForced && (
-        <div className={classes.fields}>
+        <div ref={fieldsRef} className={classes.fields}>
           <TextField
             required
             error={failed}
@@ -308,6 +348,15 @@ const LoginPage = () => {
             onChange={(e) => setEmail(e.target.value)}
             helperText={failed && t('loginFailed')}
             fullWidth
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <MailOutlinedIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
           <TextField
             required
@@ -322,6 +371,11 @@ const LoginPage = () => {
             fullWidth
             slotProps={{
               input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <LockOutlinedIcon fontSize="small" />
+                  </InputAdornment>
+                ),
                 endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
@@ -349,15 +403,28 @@ const LoginPage = () => {
               fullWidth
             />
           )}
+          {emailEnabled && (
+            <div className={classes.resetRow}>
+              <Link
+                onClick={() => navigate('/reset-password')}
+                className={classes.link}
+                underline="none"
+              >
+                {t('loginReset')}
+              </Link>
+            </div>
+          )}
           <Button
             onClick={handlePasswordLogin}
             type="submit"
             variant="contained"
+            disableElevation
             fullWidth
             className={classes.submitButton}
-            disabled={!email || !password || (codeEnabled && !code)}
+            disabled={loading || !email || !password || (codeEnabled && !code)}
+            startIcon={loading && <CircularProgress size={18} sx={{ color: 'inherit' }} />}
           >
-            {t('loginLogin')}
+            {loading ? 'Ingresando…' : 'Ingresar'}
           </Button>
         </div>
       )}
@@ -384,24 +451,15 @@ const LoginPage = () => {
       )}
 
       {/* Links registro / reset */}
-      {!openIdForced && (registrationEnabled || emailEnabled) && (
+      {!openIdForced && registrationEnabled && (
         <div className={classes.linksRow}>
-          {registrationEnabled && (
-            <Link onClick={() => navigate('/register')} className={classes.link} underline="none">
-              {t('loginRegister')}
-            </Link>
-          )}
-          {emailEnabled && (
-            <Link
-              onClick={() => navigate('/reset-password')}
-              className={classes.link}
-              underline="none"
-            >
-              {t('loginReset')}
-            </Link>
-          )}
+          <Link onClick={() => navigate('/register')} className={classes.link} underline="none">
+            {t('loginRegister')}
+          </Link>
         </div>
       )}
+
+      <Typography className={classes.legal}>© {YEAR} EliteTrack</Typography>
 
       <QrCodeDialog open={showQr} onClose={() => setShowQr(false)} />
 
