@@ -79,6 +79,46 @@ public class AlertEventResource extends BaseResource {
         return result;
     }
 
+    /**
+     * Consulta de solo lectura para la app EliteTrack: eventos de alertas de los vehículos asignados al usuario,
+     * aunque su rol no tenga el módulo Alertas. No permite gestionar ni responder; esas acciones siguen pidiendo
+     * el módulo.
+     */
+    @GET
+    @Path("assigned")
+    public List<AlertEvent> assigned(
+            @QueryParam("deviceId") long deviceId,
+            @QueryParam("dateFrom") Date dateFrom,
+            @QueryParam("dateTo") Date dateTo,
+            @QueryParam("limit") int limit,
+            @QueryParam("offset") int offset) throws StorageException {
+        if (dateFrom == null) {
+            throw new BadRequestException("dateFrom es obligatorio");
+        }
+        int safeLimit = limit > 0 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
+        int safeOffset = Math.max(offset, 0);
+        List<AlertEvent> events = storage.getObjects(AlertEvent.class, new Request(
+                new Columns.All(),
+                buildCondition(null, null, null, deviceId, 0, 0, dateFrom, dateTo),
+                new Order("eventTime", true, safeLimit, safeOffset)));
+        Set<Long> disabledIds = storage.getObjects(Device.class, new Request(
+                new Columns.Include("id"), new Condition.Equals("disabled", true))).stream()
+                .map(Device::getId)
+                .collect(Collectors.toSet());
+        long userId = getUserId();
+        List<AlertEvent> result = new ArrayList<>();
+        for (AlertEvent event : events) {
+            if (event.getDeviceId() <= 0 || disabledIds.contains(event.getDeviceId())) {
+                continue;
+            }
+            if (alertSecurity.canAccessDevice(userId, event.getDeviceId())
+                    && alertSecurity.canReadEvent(userId, event)) {
+                result.add(event);
+            }
+        }
+        return result;
+    }
+
     private Condition buildCondition(
             String status, String severity, String type, long deviceId, long groupId, long alertId,
             Date dateFrom, Date dateTo) {
