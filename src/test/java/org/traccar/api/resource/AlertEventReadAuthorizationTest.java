@@ -111,4 +111,34 @@ public class AlertEventReadAuthorizationTest {
         assertThrows(ClientErrorException.class, () -> resource.attend(100, attendRequest("Otra vez", false)));
         verify(storage, times(1)).updateObject(any(), any(Request.class));
     }
+
+    @Test
+    public void assignedListsOnlyEventsOfAssignedDevicesWithoutAlertsMenu() throws Exception {
+        var storage = mock(Storage.class);
+        var permissions = mock(PermissionsService.class);
+        doThrow(new SecurityException("Menu")).when(permissions).checkMenuAccess(eq(1L), any());
+        var security = mock(AlertSecurity.class);
+        var own = new AlertEvent();
+        own.setId(1);
+        own.setDeviceId(10);
+        var other = new AlertEvent();
+        other.setId(2);
+        other.setDeviceId(20);
+        var noDevice = new AlertEvent();
+        noDevice.setId(3);
+        when(storage.getObjects(eq(AlertEvent.class), any(Request.class))).thenReturn(
+                java.util.List.of(own, other, noDevice));
+        when(storage.getObjects(eq(org.traccar.model.Device.class), any(Request.class))).thenReturn(
+                java.util.List.of());
+        when(security.canAccessDevice(1, 10)).thenReturn(true);
+        when(security.canAccessDevice(1, 20)).thenReturn(false);
+        when(security.canReadEvent(eq(1L), any())).thenReturn(true);
+        var resource = new Resource(storage, permissions, security);
+
+        var result = resource.assigned(0, new java.util.Date(0), null, 0, 0);
+
+        assertEquals(java.util.List.of(own), result);
+        assertThrows(SecurityException.class, () -> resource.list(null, null, null, 0, 0, 0, null, null, 0, 0));
+        assertThrows(BadRequestException.class, () -> resource.assigned(0, null, null, 0, 0));
+    }
 }
