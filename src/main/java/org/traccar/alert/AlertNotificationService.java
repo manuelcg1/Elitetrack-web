@@ -177,7 +177,7 @@ public class AlertNotificationService {
                                 alert.getId());
                         return;
                     }
-                    notificator.send(user, message, null, null);
+                    notificator.send(user, message, null, pushPosition(alertEvent));
                     sent++;
                 } catch (Exception e) {
                     failed++;
@@ -192,6 +192,22 @@ public class AlertNotificationService {
         } catch (Exception e) {
             LOGGER.warn("Push delivery failed for alert event {}", alertEvent.getId(), e);
         }
+    }
+
+    /**
+     * Ubicación de la alerta para el push: la app EliteTrack la abre al tocar el aviso. Solo id, vehículo y
+     * coordenadas; los notificadores que no la usan la ignoran.
+     */
+    static Position pushPosition(AlertEvent alertEvent) {
+        if (alertEvent.getPositionId() <= 0 && alertEvent.getLatitude() == 0 && alertEvent.getLongitude() == 0) {
+            return null;
+        }
+        Position position = new Position();
+        position.setId(alertEvent.getPositionId());
+        position.setDeviceId(alertEvent.getDeviceId());
+        position.setLatitude(alertEvent.getLatitude());
+        position.setLongitude(alertEvent.getLongitude());
+        return position;
     }
 
     static boolean usesEliteTrackApp(User user) {

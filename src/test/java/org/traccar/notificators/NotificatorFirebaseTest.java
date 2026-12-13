@@ -41,6 +41,11 @@ public class NotificatorFirebaseTest {
     }
 
     private MulticastMessage send(String channel, String sound, boolean dataOnly) throws Exception {
+        return send(channel, sound, dataOnly, null);
+    }
+
+    private MulticastMessage send(String channel, String sound, boolean dataOnly, org.traccar.model.Position position)
+            throws Exception {
         Config config = mock(Config.class);
         when(config.getBoolean(Keys.NOTIFICATOR_FIREBASE_ANDROID_DATA_ONLY)).thenReturn(dataOnly);
         when(config.getString(Keys.NOTIFICATOR_FIREBASE_ANDROID_CHANNEL)).thenReturn(channel);
@@ -57,7 +62,7 @@ public class NotificatorFirebaseTest {
 
         User user = new User();
         user.set("notificationTokens", "token1");
-        notificator.send(user, new NotificationMessage("title", "body", "body", true), null, null);
+        notificator.send(user, new NotificationMessage("title", "body", "body", true), null, position);
 
         verify(messaging).sendEachForMulticast(captor.getValue());
         return captor.getValue();
@@ -131,6 +136,22 @@ public class NotificatorFirebaseTest {
     public void testNotificationByDefault() throws Exception {
         MulticastMessage message = send("alertas_elitetrack", "alerta_elitetrack", false);
         assertNotNull(field(message, "notification"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testAlertPositionInData() throws Exception {
+        var position = new org.traccar.model.Position();
+        position.setId(55);
+        position.setDeviceId(7);
+        position.setLatitude(-12.05);
+        position.setLongitude(-77.04);
+        MulticastMessage message = send("alertas_elitetrack", "alerta_elitetrack", true, position);
+        Map<String, String> data = (Map<String, String>) field(message, "data");
+        assertEquals("55", data.get("positionId"));
+        assertEquals("7", data.get("deviceId"));
+        assertEquals("-12.05", data.get("latitude"));
+        assertNull(data.get("eventId"));
     }
 
 }

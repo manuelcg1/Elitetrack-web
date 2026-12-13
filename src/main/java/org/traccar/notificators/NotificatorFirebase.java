@@ -172,6 +172,14 @@ public class NotificatorFirebase extends Notificator {
 
             if (event != null) {
                 messageBuilder.putData("eventId", String.valueOf(event.getId()));
+            } else if (position != null) {
+                // Alertas del módulo de Alertas: la app abre esta ubicación al tocar el aviso.
+                if (position.getId() > 0) {
+                    messageBuilder.putData("positionId", String.valueOf(position.getId()));
+                }
+                messageBuilder.putData("deviceId", String.valueOf(position.getDeviceId()));
+                messageBuilder.putData("latitude", String.valueOf(position.getLatitude()));
+                messageBuilder.putData("longitude", String.valueOf(position.getLongitude()));
             }
 
             try {
