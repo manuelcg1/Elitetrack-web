@@ -9,8 +9,6 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { Link as RouterLink } from 'react-router-dom';
-import AddIcon from '@mui/icons-material/Add';
 import CenterFocusStrongOutlinedIcon from '@mui/icons-material/CenterFocusStrongOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded';
@@ -27,7 +25,6 @@ import { map } from '../map/core/MapView';
 import { geofenceToFeature } from '../map/core/mapUtil';
 import { readView } from '../common/util/geofenceReadView';
 import { useTranslation } from '../common/components/LocalizationProvider';
-import { useGeofenceEdit } from '../common/util/permissions';
 import { PanelHeader, ShowAllRow, VisibilitySwitch } from './components/PanelHeader';
 
 const ROOT_ID = 0;
@@ -284,7 +281,6 @@ const GeofencePanel = () => {
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const userId = useSelector((state) => state.session.user?.id);
-  const canManage = useGeofenceEdit();
 
   useEffect(() => {
     let active = true;
@@ -388,24 +384,6 @@ const GeofencePanel = () => {
             </IconButton>
           </span>
         </Tooltip>
-        {canManage && (
-          <Tooltip title="Nueva geocerca">
-            <IconButton
-              size="small"
-              component={RouterLink}
-              to="/geofences"
-              aria-label="Nueva geocerca"
-              sx={(th) => ({
-                color: '#fff',
-                bgcolor: 'success.main',
-                boxShadow: `0 4px 12px ${alpha(th.palette.success.main, 0.35)}`,
-                '&:hover': { bgcolor: 'success.dark' },
-              })}
-            >
-              <AddIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
       </PanelHeader>
       <Box sx={{ px: 2 }}>
         <TextField
@@ -459,37 +437,6 @@ const GeofencePanel = () => {
           </Typography>
         )}
       </Box>
-      {canManage && (
-        <Box
-          sx={{
-            borderTop: 1,
-            borderColor: 'divider',
-            px: 2,
-            py: 1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-          }}
-        >
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
-            Activa una geocerca para verla
-          </Typography>
-          <Typography
-            component={RouterLink}
-            to="/geofences"
-            variant="caption"
-            fontWeight={700}
-            sx={{
-              color: 'success.main',
-              flex: 'none',
-              textDecoration: 'none',
-              '&:hover': { textDecoration: 'underline' },
-            }}
-          >
-            Administrar →
-          </Typography>
-        </Box>
-      )}
     </Box>
   );
 };
