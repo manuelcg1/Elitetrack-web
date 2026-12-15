@@ -29,8 +29,6 @@ import { useNavigate } from 'react-router-dom';
 import { sessionActions } from '../store';
 import { useLocalization, useTranslation } from '../common/components/LocalizationProvider';
 import LoginLayout, { BRAND } from './LoginLayout';
-import isotipoNavy from '../resources/images/login/isotipo-navy.svg';
-import isotipoBlanco from '../resources/images/login/isotipo-blanco.svg';
 import usePersistedState from '../common/util/usePersistedState';
 import {
   generateLoginToken,
@@ -61,7 +59,7 @@ const useStyles = makeStyles()((theme) => {
       },
     },
 
-    // Isotipo + título
+    // Título
     head: {
       display: 'flex',
       alignItems: 'center',
@@ -72,11 +70,6 @@ const useStyles = makeStyles()((theme) => {
         textAlign: 'center',
         marginBottom: theme.spacing(2.5),
       },
-    },
-    headLogo: {
-      width: 54,
-      height: 54,
-      [theme.breakpoints.down('sm')]: { display: 'none' },
     },
     title: {
       fontSize: '1.6rem',
@@ -182,7 +175,7 @@ const useStyles = makeStyles()((theme) => {
 });
 
 const LoginPage = () => {
-  const { classes, theme } = useStyles();
+  const { classes } = useStyles();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const t = useTranslation();
@@ -319,13 +312,8 @@ const LoginPage = () => {
         )}
       </div>
 
-      {/* Isotipo + título */}
+      {/* Título */}
       <div className={classes.head}>
-        <img
-          className={classes.headLogo}
-          src={theme.palette.mode === 'dark' ? isotipoBlanco : isotipoNavy}
-          alt="EliteTrack"
-        />
         <div>
           <Typography component="h2" className={classes.title}>
             Iniciar sesión
