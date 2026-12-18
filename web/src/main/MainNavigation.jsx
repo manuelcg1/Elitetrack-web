@@ -25,6 +25,7 @@ import PlaceIcon from '@mui/icons-material/Place';
 import SettingsIcon from '@mui/icons-material/Settings';
 import WarningIcon from '@mui/icons-material/Warning';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import { sessionActions } from '../store';
 import { useColorMode } from '../AppThemeProvider';
 import { nativePostMessage } from '../common/components/NativeInterface';
@@ -248,6 +249,7 @@ const MainNavigation = ({
   const showSettings = useMenuAccess('settings');
   const showAlerts = useMenuAccess('alerts');
   const showMonitoring = useMenuAccess('monitoring');
+  const showGestion = useMenuAccess('gestion');
   const showRoles = useMenuAccess('roles');
   const deviceCount = useSelector((state) => Object.keys(state.devices.items).length);
   const geofenceCount = useSelector((state) => Object.keys(state.geofences.items).length);
@@ -415,13 +417,20 @@ const MainNavigation = ({
             icon: <NotificationsActiveIcon fontSize="small" />,
             path: firstMonitoringPath(user),
           })}
-        {(showSettings || showRoles) && section('Administración')}
+        {(showSettings || showRoles || showGestion) && section('Administración')}
         {showSettings &&
           item({
             label: 'Ajustes',
             icon: <SettingsIcon fontSize="small" />,
             path: '/settings/preferences',
             selectedPath: '/settings',
+          })}
+        {showGestion &&
+          item({
+            label: 'Gestión',
+            icon: <Inventory2Icon fontSize="small" />,
+            path: '/gestion',
+            selectedPath: '/gestion',
           })}
         {showRoles &&
           item({

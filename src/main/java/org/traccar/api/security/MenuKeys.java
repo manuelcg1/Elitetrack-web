@@ -18,6 +18,7 @@ public final class MenuKeys {
     public static final String ALERTS = "alerts";
     public static final String MONITORING = "monitoring";
     public static final String ROLES = "roles";
+    public static final String GESTION = "gestion";
 
     public static final String VIEW = "view";
     public static final String EDIT = "edit";
@@ -37,6 +38,7 @@ public final class MenuKeys {
         MODULES.put(REPORTS, "Reportes");
         MODULES.put(ALERTS, "Alertas");
         MODULES.put(MONITORING, "Monitoreo");
+        MODULES.put(GESTION, "Gestión");
         MODULES.put(SETTINGS, "Ajustes");
         MODULES.put(ROLES, "Roles y permisos");
 
@@ -62,6 +64,12 @@ public final class MenuKeys {
         screens(MONITORING,
                 "health", "Salud GPS",
                 "forwarder", "Retransmisión");
+        // Lo que cada usuario puede hacer dentro de Gestión lo decide además la API de gestión
+        // (personal interno vs. cliente); esto solo controla qué pantallas ve en el menú.
+        screens(GESTION,
+                "inventario", "Inventario GPS",
+                "sim", "Líneas SIM",
+                "documentos", "Documentos");
         screens(SETTINGS,
                 "notifications", "Notificaciones",
                 "devices", "Vehículos",

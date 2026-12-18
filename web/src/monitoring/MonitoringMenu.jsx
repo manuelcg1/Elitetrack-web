@@ -1,6 +1,10 @@
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded';
 import SyncAltIcon from '@mui/icons-material/SyncAlt';
+<<<<<<< HEAD
+=======
+import EngineeringIcon from '@mui/icons-material/Engineering';
+>>>>>>> feature/gestion-inventario
 
 import { useLocation } from 'react-router-dom';
 
@@ -39,7 +43,32 @@ const MonitoringMenu = () => {
     },
   ];
 
+<<<<<<< HEAD
   return <SideMenu sections={sections} />;
+=======
+      <MenuItem
+        title="Alertas"
+        link="/monitoring/alerts"
+        icon={<CampaignRoundedIcon />}
+        selected={location.pathname === '/monitoring/alerts'}
+      />
+
+      <MenuItem
+        title="Retransmisión"
+        link="/monitoring/forwarder"
+        icon={<SyncAltIcon />}
+        selected={location.pathname === '/monitoring/forwarder'}
+      />
+
+      <MenuItem
+        title="Servidor"
+        link="/monitoring/server"
+        icon={<StorageIcon />}
+        selected={location.pathname === '/monitoring/server'}
+      />
+    </List>
+  );
+>>>>>>> feature/gestion-inventario
 };
 
 MonitoringMenu.desktopDrawerWidth = COMPACT_DESKTOP_DRAWER_WIDTH;

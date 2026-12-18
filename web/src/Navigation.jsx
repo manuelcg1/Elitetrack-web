@@ -80,10 +80,10 @@ const DeviceRetentionPage = lazy(() => import('./settings/DeviceRetentionPage'))
 const MonitoringHealthPage = lazy(() => import('./monitoring/MonitoringHealthPage'));
 const MonitoringMantenimientoPage = lazy(() => import('./monitoring/MonitoringMantenimientoPage'));
 const MonitoringAlertsPage = lazy(() => import('./monitoring/MonitoringAlertsPage'));
-const GpsInventoryPage = lazy(() => import('./monitoring/gps-inventory/GpsInventoryPage'));
-const GpsInventoryHistoryPage = lazy(
-  () => import('./monitoring/gps-inventory/GpsInventoryHistoryPage'),
-);
+const InventarioPage = lazy(() => import('./gestion/inventario/InventarioPage'));
+const SimPage = lazy(() => import('./gestion/sim/SimPage'));
+const DocumentosPage = lazy(() => import('./gestion/documentos/DocumentosPage'));
+const GestionInicio = lazy(() => import('./gestion/GestionInicio'));
 const ForwarderPage = lazy(() => import('./monitoring/forwarder/ForwarderPage'));
 
 // ── Fallback de carga ─────────────────────────────────────────────────────────
@@ -176,16 +176,22 @@ const Navigation = () => {
           <Route element={<MenuRoute keys={['monitoring']} />}>
             <Route path="monitoring/health" element={<MonitoringHealthPage />} />
             <Route path="monitoring/mantenimiento" element={<MonitoringMantenimientoPage />} />
-            <Route path="monitoring/gps-inventory" element={<GpsInventoryPage />} />
-            <Route
-              path="monitoring/gps-inventory/:id/history"
-              element={<GpsInventoryHistoryPage />}
-            />
             <Route path="monitoring/forwarder" element={<ForwarderPage />} />
           </Route>
           <Route element={<MenuRoute keys={['alerts']} />}>
             <Route path="monitoring/alerts" element={<MonitoringAlertsPage />} />
           </Route>
+          <Route element={<MenuRoute keys={['gestion']} />}>
+            <Route path="gestion" element={<GestionInicio />} />
+            <Route path="gestion/inventario" element={<InventarioPage />} />
+            <Route path="gestion/sim" element={<SimPage />} />
+            <Route path="gestion/documentos" element={<DocumentosPage />} />
+          </Route>
+          {/* El inventario antiguo de Monitoreo pasó a Gestión */}
+          <Route
+            path="monitoring/gps-inventory/*"
+            element={<Navigate to="/gestion/inventario" replace />}
+          />
           <Route path="roles" element={<MenuRoute keys={['roles']} />}>
             <Route index element={<Navigate to="rol" replace />} />
             <Route path="rol" element={<RolesPage />} />
