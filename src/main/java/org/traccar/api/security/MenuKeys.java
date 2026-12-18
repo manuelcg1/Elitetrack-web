@@ -14,9 +14,10 @@ public final class MenuKeys {
     public static final String ALERTS = "alerts";
     public static final String MONITORING = "monitoring";
     public static final String ROLES = "roles";
+    public static final String GESTION = "gestion";
 
     public static final Set<String> ALL = Set.of(
-            VEHICLES, GEOFENCES, MAP, REPORTS, SETTINGS, ALERTS, MONITORING, ROLES);
+            VEHICLES, GEOFENCES, MAP, REPORTS, SETTINGS, ALERTS, MONITORING, ROLES, GESTION);
 
     public static final List<Map<String, String>> DEFINITIONS = List.of(
             Map.of("key", VEHICLES, "name", "Vehiculos"),
@@ -26,6 +27,7 @@ public final class MenuKeys {
             Map.of("key", SETTINGS, "name", "Ajustes"),
             Map.of("key", ALERTS, "name", "Alertas"),
             Map.of("key", MONITORING, "name", "Monitoreo"),
+            Map.of("key", GESTION, "name", "Gestión"),
             Map.of("key", ROLES, "name", "Mantenedor de roles"));
 
     private MenuKeys() {

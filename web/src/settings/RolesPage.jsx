@@ -23,6 +23,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import DirectionsCarOutlinedIcon from '@mui/icons-material/DirectionsCarOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
@@ -47,6 +48,7 @@ const menuIcons = {
   settings: SettingsOutlinedIcon,
   alerts: WarningAmberOutlinedIcon,
   monitoring: NotificationsNoneOutlinedIcon,
+  gestion: Inventory2OutlinedIcon,
 };
 
 const RoleBadge = ({ children, color = 'primary.main', textColor = 'primary.contrastText' }) => (

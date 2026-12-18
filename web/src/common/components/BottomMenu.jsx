@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -35,6 +36,7 @@ const BottomMenu = () => {
   const showReports = useMenuAccess('reports');
   const showSettings = useMenuAccess('settings');
   const showMonitoring = useMenuAccess('monitoring');
+  const showGestion = useMenuAccess('gestion');
   const devices = useSelector((state) => state.devices.items);
   const user = useSelector((state) => state.session.user);
   const socket = useSelector((state) => state.session.socket);
@@ -57,6 +59,9 @@ const BottomMenu = () => {
     }
     if (location.pathname.startsWith('/monitoring')) {
       return 'monitoring';
+    }
+    if (location.pathname.startsWith('/gestion')) {
+      return 'gestion';
     }
     return null;
   };
@@ -128,6 +133,9 @@ const BottomMenu = () => {
       case 'monitoring':
         navigate('/monitoring/health');
         break;
+      case 'gestion':
+        navigate('/gestion/inventario');
+        break;
       case 'logout':
         handleLogout();
         break;
@@ -185,6 +193,14 @@ const BottomMenu = () => {
             label="Monitoreo"
             icon={<MonitorHeartIcon />}
             value="monitoring"
+            sx={actionSx}
+          />
+        )}
+        {showGestion && (
+          <BottomNavigationAction
+            label="Gestión"
+            icon={<Inventory2Icon />}
+            value="gestion"
             sx={actionSx}
           />
         )}

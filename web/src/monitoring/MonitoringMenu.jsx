@@ -4,7 +4,6 @@ import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded';
 import StorageIcon from '@mui/icons-material/Storage';
 import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import EngineeringIcon from '@mui/icons-material/Engineering';
-import InventoryIcon from '@mui/icons-material/Inventory2';
 
 import { useLocation } from 'react-router-dom';
 
@@ -28,13 +27,6 @@ const MonitoringMenu = () => {
         link="/monitoring/mantenimiento"
         icon={<EngineeringIcon />}
         selected={location.pathname === '/monitoring/mantenimiento'}
-      />
-
-      <MenuItem
-        title="Inventario GPS"
-        link="/monitoring/gps-inventory"
-        icon={<InventoryIcon />}
-        selected={location.pathname.startsWith('/monitoring/gps-inventory')}
       />
 
       <MenuItem

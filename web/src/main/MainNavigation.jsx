@@ -21,6 +21,7 @@ import PlaceIcon from '@mui/icons-material/Place';
 import SettingsIcon from '@mui/icons-material/Settings';
 import WarningIcon from '@mui/icons-material/Warning';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import { sessionActions } from '../store';
 import { useColorMode } from '../AppThemeProvider';
 import { nativePostMessage } from '../common/components/NativeInterface';
@@ -165,6 +166,7 @@ const MainNavigation = ({
   const showSettings = useMenuAccess('settings');
   const showAlerts = useMenuAccess('alerts');
   const showMonitoring = useMenuAccess('monitoring');
+  const showGestion = useMenuAccess('gestion');
   const showRoles = useMenuAccess('roles');
 
   const logout = async () => {
@@ -300,6 +302,13 @@ const MainNavigation = ({
             label: 'Monitoreo',
             icon: <NotificationsActiveIcon fontSize="small" />,
             path: '/monitoring/health',
+          })}
+        {showGestion &&
+          item({
+            label: 'Gestión',
+            icon: <Inventory2Icon fontSize="small" />,
+            path: '/gestion/inventario',
+            selectedPath: '/gestion',
           })}
         {showRoles &&
           item({

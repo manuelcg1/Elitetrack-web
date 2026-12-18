@@ -78,10 +78,7 @@ const DeviceRetentionPage = lazy(() => import('./settings/DeviceRetentionPage'))
 const MonitoringHealthPage = lazy(() => import('./monitoring/MonitoringHealthPage'));
 const MonitoringMantenimientoPage = lazy(() => import('./monitoring/MonitoringMantenimientoPage'));
 const MonitoringAlertsPage = lazy(() => import('./monitoring/MonitoringAlertsPage'));
-const GpsInventoryPage = lazy(() => import('./monitoring/gps-inventory/GpsInventoryPage'));
-const GpsInventoryHistoryPage = lazy(
-  () => import('./monitoring/gps-inventory/GpsInventoryHistoryPage'),
-);
+const InventarioPage = lazy(() => import('./gestion/inventario/InventarioPage'));
 const ForwarderPage = lazy(() => import('./monitoring/forwarder/ForwarderPage'));
 
 // ── Fallback de carga ─────────────────────────────────────────────────────────
@@ -160,10 +157,10 @@ const Navigation = () => {
           <Route path="geofences" element={<GeofencesPage />} />
           <Route path="monitoring/health" element={<MonitoringHealthPage />} />
           <Route path="monitoring/mantenimiento" element={<MonitoringMantenimientoPage />} />
-          <Route path="monitoring/gps-inventory" element={<GpsInventoryPage />} />
+          <Route path="gestion/inventario" element={<InventarioPage />} />
           <Route
-            path="monitoring/gps-inventory/:id/history"
-            element={<GpsInventoryHistoryPage />}
+            path="monitoring/gps-inventory/*"
+            element={<Navigate to="/gestion/inventario" replace />}
           />
           <Route path="monitoring/alerts" element={<MonitoringAlertsPage />} />
           <Route path="monitoring/forwarder" element={<ForwarderPage />} />
