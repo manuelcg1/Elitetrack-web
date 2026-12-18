@@ -44,6 +44,22 @@ export const gestionFetch = async (ruta, { method = 'GET', body, form } = {}) =>
   return datos;
 };
 
+/**
+ * Usuario y permisos en el módulo (/yo), compartido por el menú y las páginas.
+ * Se guarda un minuto para no repetir la consulta en cada pantalla.
+ */
+let yoGuardado = null;
+export const obtenerYo = () => {
+  if (!yoGuardado || yoGuardado.hasta < Date.now()) {
+    const promesa = gestionFetch('/yo').catch((e) => {
+      yoGuardado = null;
+      throw e;
+    });
+    yoGuardado = { promesa, hasta: Date.now() + 60000 };
+  }
+  return yoGuardado.promesa;
+};
+
 /** Arma ?a=1&b=2 omitiendo valores vacíos. */
 export const query = (params) => {
   const p = new URLSearchParams();

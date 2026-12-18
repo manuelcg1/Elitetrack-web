@@ -25,7 +25,7 @@ import AddIcon from '@mui/icons-material/Add';
 import PageLayout from '../../common/components/PageLayout';
 import useCompactTableStyles from '../../common/theme/compactTableStyles';
 import GestionMenu from '../GestionMenu';
-import { gestionFetch, query } from '../inventario/gestionApi';
+import { gestionFetch, obtenerYo, query } from '../inventario/gestionApi';
 import { ESTADOS_SIM, SimChip } from './estadosSim';
 import SimPanel from './SimPanel';
 import SimFormDialog from './SimFormDialog';
@@ -90,7 +90,7 @@ const SimPage = () => {
   const avisar = (mensaje, severidad = 'success') => setAviso({ mensaje, severidad });
 
   useEffect(() => {
-    gestionFetch('/yo')
+    obtenerYo()
       .then(setYo)
       .catch((e) => setError(e.message));
   }, []);

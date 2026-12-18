@@ -307,7 +307,7 @@ const MainNavigation = ({
           item({
             label: 'Gestión',
             icon: <Inventory2Icon fontSize="small" />,
-            path: '/gestion/inventario',
+            path: '/gestion',
             selectedPath: '/gestion',
           })}
         {showRoles &&

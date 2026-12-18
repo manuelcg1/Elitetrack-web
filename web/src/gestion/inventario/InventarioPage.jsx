@@ -30,7 +30,7 @@ import BuildIcon from '@mui/icons-material/BuildOutlined';
 import PageLayout from '../../common/components/PageLayout';
 import useCompactTableStyles from '../../common/theme/compactTableStyles';
 import GestionMenu from '../GestionMenu';
-import { gestionFetch, query } from './gestionApi';
+import { gestionFetch, obtenerYo, query } from './gestionApi';
 import { ESTADOS, EstadoChip } from './estados';
 import EquipoPanel from './EquipoPanel';
 import IngresoDialog from './IngresoDialog';
@@ -125,7 +125,7 @@ const InventarioPage = () => {
   const avisar = (mensaje, severidad = 'success') => setAviso({ mensaje, severidad });
 
   useEffect(() => {
-    gestionFetch('/yo')
+    obtenerYo()
       .then(setYo)
       .catch((e) => setError(e.message));
   }, []);

@@ -134,7 +134,7 @@ const BottomMenu = () => {
         navigate('/monitoring/health');
         break;
       case 'gestion':
-        navigate('/gestion/inventario');
+        navigate('/gestion');
         break;
       case 'logout':
         handleLogout();
