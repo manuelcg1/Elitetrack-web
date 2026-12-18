@@ -17,7 +17,7 @@ export default defineConfig(() => ({
         ws: true,
       },
       '/api': traccarUrl,
-      '/gestion': gestionUrl,
+      '/gestion/api': gestionUrl,
     },
   },
   build: {
