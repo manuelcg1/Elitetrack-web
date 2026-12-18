@@ -69,6 +69,7 @@ const FILTROS_VACIOS = {
   propietario: '',
   verificacion: '',
   porRegularizar: false,
+  sinSim: false,
 };
 
 const Tarjeta = ({ titulo, valor, color, activa, onClick }) => (
@@ -104,7 +105,12 @@ const InventarioPage = () => {
   const [params, setParams] = useSearchParams();
   const [yo, setYo] = useState(null);
   const [resumen, setResumen] = useState(null);
-  const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  // ?sin_sim=1 llega desde Líneas SIM: GPS instalados que aún no tienen SIM
+  const [filtros, setFiltros] = useState(() =>
+    params.get('sin_sim')
+      ? { ...FILTROS_VACIOS, estado: 'INSTALADO', sinSim: true }
+      : FILTROS_VACIOS,
+  );
   const [busqueda, setBusqueda] = useState('');
   const [pagina, setPagina] = useState(0);
   const [porPagina, setPorPagina] = useState(50);
@@ -115,7 +121,7 @@ const InventarioPage = () => {
   const [aviso, setAviso] = useState(null);
 
   const equipoId = params.get('equipo') ? Number(params.get('equipo')) : null;
-  const abrirEquipo = (id) => setParams(id ? { equipo: String(id) } : {});
+  const abrirEquipo = (id) => setParams(id ? { equipo: String(id) } : {}, { replace: true });
   const avisar = (mensaje, severidad = 'success') => setAviso({ mensaje, severidad });
 
   useEffect(() => {
@@ -145,6 +151,7 @@ const InventarioPage = () => {
             propietario: filtros.propietario,
             verificacion: filtros.verificacion,
             por_regularizar: filtros.porRegularizar ? 'true' : undefined,
+            sin_sim: filtros.sinSim ? 'true' : undefined,
             limite: porPagina,
             desde: pagina * porPagina,
           })}`,
@@ -279,6 +286,12 @@ const InventarioPage = () => {
               />
             }
             label={<Typography variant="body2">Solo por regularizar</Typography>}
+          />
+          <FormControlLabel
+            control={
+              <Switch size="small" checked={filtros.sinSim} onChange={cambiarFiltro('sinSim')} />
+            }
+            label={<Typography variant="body2">Sin SIM</Typography>}
           />
           <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto' }}>
             {datos.total} equipo{datos.total === 1 ? '' : 's'}

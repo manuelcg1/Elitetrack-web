@@ -79,6 +79,7 @@ const MonitoringHealthPage = lazy(() => import('./monitoring/MonitoringHealthPag
 const MonitoringMantenimientoPage = lazy(() => import('./monitoring/MonitoringMantenimientoPage'));
 const MonitoringAlertsPage = lazy(() => import('./monitoring/MonitoringAlertsPage'));
 const InventarioPage = lazy(() => import('./gestion/inventario/InventarioPage'));
+const SimPage = lazy(() => import('./gestion/sim/SimPage'));
 const ForwarderPage = lazy(() => import('./monitoring/forwarder/ForwarderPage'));
 
 // ── Fallback de carga ─────────────────────────────────────────────────────────
@@ -158,6 +159,7 @@ const Navigation = () => {
           <Route path="monitoring/health" element={<MonitoringHealthPage />} />
           <Route path="monitoring/mantenimiento" element={<MonitoringMantenimientoPage />} />
           <Route path="gestion/inventario" element={<InventarioPage />} />
+          <Route path="gestion/sim" element={<SimPage />} />
           <Route
             path="monitoring/gps-inventory/*"
             element={<Navigate to="/gestion/inventario" replace />}

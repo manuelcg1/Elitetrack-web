@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   Alert,
@@ -8,6 +9,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  Link,
   Stack,
   Typography,
 } from '@mui/material';
@@ -21,6 +23,7 @@ import { gestionFetch } from './gestionApi';
 import { ESTADOS_ATENCION, EstadoChip, MOVIMIENTOS } from './estados';
 import MovimientoDialog from './MovimientoDialog';
 import AtencionDialog from './AtencionDialog';
+import SimFormDialog from '../sim/SimFormDialog';
 
 const Dato = ({ etiqueta, children }) => (
   <Box sx={{ display: 'flex', gap: 1, py: 0.25 }}>
@@ -65,6 +68,8 @@ const EquipoPanel = ({ equipoId, yo, onClose, onCambio, avisar }) => {
   const [error, setError] = useState(null);
   const [movimientoAbierto, setMovimientoAbierto] = useState(false);
   const [atencionAbierta, setAtencionAbierta] = useState(false);
+  const [simAbierto, setSimAbierto] = useState(false);
+  const navigate = useNavigate();
 
   const cargar = useCallback(async () => {
     if (!equipoId) return;
@@ -91,6 +96,8 @@ const EquipoPanel = ({ equipoId, yo, onClose, onCambio, avisar }) => {
 
   const verificacion = equipo?.ultima_verificacion;
   const puedeMover = yo?.puede_escribir && permitidos.opciones.some((o) => o.permitido);
+  const puedeAsignarSim =
+    yo?.puede_escribir && equipo && !['BAJA', 'DESVINCULADO'].includes(equipo.estado);
 
   return (
     <Drawer anchor="right" open={Boolean(equipoId)} onClose={onClose}>
@@ -145,9 +152,25 @@ const EquipoPanel = ({ equipoId, yo, onClose, onCambio, avisar }) => {
               <Dato etiqueta="Técnico">{equipo.tecnico_custodia}</Dato>
             )}
             <Dato etiqueta="SIM">
-              {equipo.sim_iccid
-                ? `${equipo.sim_numero || equipo.sim_iccid} (${equipo.sim_estado?.toLowerCase()})`
-                : null}
+              {equipo.sim_iccid ? (
+                <Link
+                  component="button"
+                  variant="body2"
+                  onClick={async () => {
+                    // Abre la ficha del SIM en Líneas SIM
+                    const r = await gestionFetch(`/sims?q=${equipo.sim_iccid}&limite=1`);
+                    if (r.items[0]) navigate(`/gestion/sim?sim=${r.items[0].id}`);
+                  }}
+                >
+                  {equipo.sim_numero || equipo.sim_iccid} · {equipo.sim_estado?.toLowerCase()}
+                </Link>
+              ) : (
+                puedeAsignarSim && (
+                  <Link component="button" variant="body2" onClick={() => setSimAbierto(true)}>
+                    Asignar SIM
+                  </Link>
+                )
+              )}
             </Dato>
             <Dato etiqueta="Atenciones abiertas">{String(equipo.atenciones_abiertas)}</Dato>
 
@@ -237,6 +260,17 @@ const EquipoPanel = ({ equipoId, yo, onClose, onCambio, avisar }) => {
             aviso || `${MOVIMIENTOS[resultado.movimiento.tipo]} registrado`,
             aviso ? 'warning' : 'success',
           );
+          cargar();
+          onCambio();
+        }}
+      />
+      <SimFormDialog
+        open={simAbierto}
+        equipo={equipo}
+        onClose={() => setSimAbierto(false)}
+        onHecho={(sim) => {
+          setSimAbierto(false);
+          avisar(`SIM ${sim.numero} activo en el equipo`);
           cargar();
           onCambio();
         }}
