@@ -4,15 +4,20 @@ import svgr from 'vite-plugin-svgr';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
+// En desarrollo: TRACCAR_URL y GESTION_URL permiten apuntar a ensayo por túnel SSH
+const traccarUrl = process.env.TRACCAR_URL || 'http://localhost:8082';
+const gestionUrl = process.env.GESTION_URL || 'http://localhost:8090';
+
 export default defineConfig(() => ({
   server: {
     port: 3000,
     proxy: {
       '/api/socket': {
-        target: 'ws://localhost:8082',
+        target: traccarUrl.replace(/^http/, 'ws'),
         ws: true,
       },
-      '/api': 'http://localhost:8082',
+      '/api': traccarUrl,
+      '/gestion/api': gestionUrl,
     },
   },
   build: {
@@ -31,7 +36,7 @@ export default defineConfig(() => ({
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallbackDenylist: [/^\/api/],
+        navigateFallbackDenylist: [/^\/api/, /^\/gestion\/api/],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,woff,woff2,mp3}'],
       },

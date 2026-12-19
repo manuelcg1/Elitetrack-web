@@ -34,6 +34,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import DirectionsCarOutlinedIcon from '@mui/icons-material/DirectionsCarOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
 import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -55,7 +56,7 @@ import RolesMenu from './components/RolesMenu';
 const menuGroups = [
   { title: 'Operación', keys: ['map', 'vehicles', 'geofences'] },
   { title: 'Análisis', keys: ['reports', 'alerts', 'monitoring'] },
-  { title: 'Administración', keys: ['settings', 'roles'] },
+  { title: 'Administración', keys: ['settings', 'gestion', 'roles'] },
 ];
 
 const menuIcons = {
@@ -65,6 +66,7 @@ const menuIcons = {
   reports: DescriptionOutlinedIcon,
   alerts: WarningAmberOutlinedIcon,
   monitoring: MonitorHeartOutlinedIcon,
+  gestion: Inventory2OutlinedIcon,
   settings: SettingsOutlinedIcon,
   roles: AdminPanelSettingsOutlinedIcon,
 };

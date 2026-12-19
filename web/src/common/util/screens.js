@@ -24,6 +24,9 @@ const screenRoutes = [
   [/^\/settings\/maintenance/, 'settings.maintenance'],
   [/^\/settings\/command/, 'settings.commands'],
   [/^\/settings\/user/, 'settings.users'],
+  [/^\/gestion\/inventario/, 'gestion.inventario'],
+  [/^\/gestion\/sim/, 'gestion.sim'],
+  [/^\/gestion\/documentos/, 'gestion.documentos'],
 ];
 
 export const screenForPath = (pathname) =>
@@ -54,3 +57,15 @@ export const firstReportPath = (user) =>
 
 export const firstMonitoringPath = (user) =>
   hasMenuKey(user, 'monitoring.health') ? '/monitoring/health' : '/monitoring/forwarder';
+
+const gestionPaths = [
+  ['inventario', '/gestion/inventario'],
+  ['sim', '/gestion/sim'],
+  ['documentos', '/gestion/documentos'],
+];
+
+// Primera pantalla de Gestión que el rol permite. Un usuario de cliente solo tiene Documentos.
+export const firstGestionPath = (user, esCliente) =>
+  gestionPaths.find(
+    ([key]) => (!esCliente || key === 'documentos') && hasMenuKey(user, `gestion.${key}`),
+  )?.[1] || null;
