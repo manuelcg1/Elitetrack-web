@@ -56,7 +56,7 @@ import RolesMenu from './components/RolesMenu';
 const menuGroups = [
   { title: 'Operación', keys: ['map', 'vehicles', 'geofences'] },
   { title: 'Análisis', keys: ['reports', 'alerts', 'monitoring'] },
-  { title: 'Administración', keys: ['settings', 'roles'] },
+  { title: 'Administración', keys: ['settings', 'gestion', 'roles'] },
 ];
 
 const menuIcons = {
