@@ -132,6 +132,28 @@ public final class MenuKeys {
         return SCREENS.getOrDefault(parent, Map.of()).getOrDefault(key, key);
     }
 
+    /** Pantallas que permiten pedir posiciones de un período (api/positions con desde y hasta). */
+    public static final Set<String> POSITION_HISTORY = Set.of(
+            REPORTS + ".replay", REPORTS + ".route", REPORTS + ".events");
+
+    /**
+     * Claves que permiten una consulta bajo «reports» (basta con una). Cada tipo de reporte exige su
+     * pantalla; «route» la usan también Viajes, Gráfico y Geocercas. Eventos, la exportación de
+     * vehículos y los programados siguen con el módulo: el mapa de la web pide eventos sin abrir
+     * el reporte.
+     */
+    public static Set<String> reportKeys(String path) {
+        String[] parts = path.split("/");
+        String report = parts.length > 1 ? parts[1] : "";
+        return switch (report) {
+            case "combined", "latest", "geofences", "trips", "stops", "summary" ->
+                    Set.of(REPORTS + "." + report);
+            case "route" ->
+                    Set.of(REPORTS + ".route", REPORTS + ".trips", REPORTS + ".chart", REPORTS + ".geofences");
+            default -> Set.of(REPORTS);
+        };
+    }
+
     public static Set<String> screensOf(String module) {
         return SCREENS.getOrDefault(module, Map.of()).keySet();
     }
