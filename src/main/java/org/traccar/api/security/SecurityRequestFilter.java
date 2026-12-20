@@ -233,7 +233,7 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
             return Set.of(MenuKeys.ROLES);
         }
         if (path.startsWith("reports")) {
-            return Set.of(MenuKeys.REPORTS);
+            return MenuKeys.reportKeys(path);
         }
         if (path.startsWith("geofences") || path.startsWith("geofenceFolders")) {
             return Set.of(MenuKeys.GEOFENCES, MenuKeys.MAP, MenuKeys.REPORTS, MenuKeys.SETTINGS, MenuKeys.MONITORING);

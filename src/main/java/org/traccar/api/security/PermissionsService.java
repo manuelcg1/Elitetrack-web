@@ -129,6 +129,17 @@ public class PermissionsService {
         }
     }
 
+    /** El usuario tiene al menos una de las claves (módulos o pantallas). */
+    public void checkAnyMenuAccess(long userId, Set<String> menuKeys) throws StorageException {
+        if (userId == ServiceAccountUser.ID) {
+            return;
+        }
+        User user = getUser(userId);
+        if (user == null || menuKeys.stream().noneMatch(user.getMenuKeys()::contains)) {
+            throw new SecurityException("Menu access denied");
+        }
+    }
+
     public boolean notAdmin(long userId) throws StorageException {
         return !getUser(userId).getAdministrator();
     }

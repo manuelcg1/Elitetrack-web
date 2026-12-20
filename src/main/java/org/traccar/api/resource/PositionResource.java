@@ -17,6 +17,7 @@ package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.GeofenceReadAccessService;
+import org.traccar.api.security.MenuKeys;
 import org.traccar.helper.model.GeofenceMembership;
 import org.traccar.helper.model.PositionUtil;
 import org.traccar.model.Device;
@@ -204,6 +205,8 @@ public class PositionResource extends BaseResource {
     private void checkReportsAllowed() throws StorageException {
         try {
             permissionsService.checkRestriction(getUserId(), UserRestrictions::getDisableReports);
+            // Posiciones de un período: solo con Recorrido, Posiciones o Eventos en el rol.
+            permissionsService.checkAnyMenuAccess(getUserId(), MenuKeys.POSITION_HISTORY);
         } catch (SecurityException e) {
             throw new ForbiddenException();
         }
