@@ -44,6 +44,12 @@ public class AlertNotificationService {
     public static final String CHANNEL_BELL = "bell";
     public static final String CHANNEL_TELEGRAM = "telegram";
     public static final String CHANNEL_PUSH = "push";
+    // WhatsApp tiene costo por mensaje: se envía con la plantilla aprobada (notificador "whatsapp") solo a
+    // destinatarios con teléfono, y como máximo uno por vehículo y alerta cada whatsappIntervalMinutes.
+    public static final String CHANNEL_WHATSAPP = "whatsapp";
+    public static final String WHATSAPP_INTERVAL_ATTRIBUTE = "whatsappIntervalMinutes";
+    public static final int WHATSAPP_DEFAULT_INTERVAL_MINUTES = 30;
+    public static final List<Integer> WHATSAPP_INTERVALS = List.of(15, 30, 60, 120);
 
     // Notificadores que entregan push al celular: "traccar" envía a la app Traccar Manager y "firebase" a la
     // app EliteTrack. Ambos usan notificationTokens y cada uno borra los tokens que su servicio no reconoce,
@@ -69,6 +75,15 @@ public class AlertNotificationService {
             new LinkedHashMap<>(128, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 10000;
+                }
+            });
+
+    // Último WhatsApp enviado por alerta y vehículo ("alertId:deviceId" → epoch ms), para el intervalo mínimo.
+    private final Map<String, Long> lastWhatsappSent = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
                     return size() > 10000;
                 }
             });
@@ -106,7 +121,8 @@ public class AlertNotificationService {
     public void sendAsync(Alert alert, AlertEvent alertEvent) {
         boolean telegram = isChannelEnabled(alert, CHANNEL_TELEGRAM, false);
         boolean push = isChannelEnabled(alert, CHANNEL_PUSH, false);
-        if (!telegram && !push) {
+        boolean whatsapp = isChannelEnabled(alert, CHANNEL_WHATSAPP, false);
+        if (!telegram && !push && !whatsapp) {
             return;
         }
         try {
@@ -116,6 +132,9 @@ public class AlertNotificationService {
                 }
                 if (push) {
                     sendPush(alert, alertEvent);
+                }
+                if (whatsapp) {
+                    sendWhatsapp(alert, alertEvent);
                 }
             });
         } catch (RuntimeException e) {
@@ -360,6 +379,163 @@ public class AlertNotificationService {
         } catch (Exception e) {
             LOGGER.warn("Telegram delivery failed for alert event {}", alertEvent.getId(), e);
         }
+    }
+
+    private void sendWhatsapp(Alert alert, AlertEvent alertEvent) {
+        int sent = 0;
+        int skippedNoPhone = 0;
+        int skippedNoPermission = 0;
+        int failed = 0;
+        try {
+            List<Long> recipientIds = alertRecipientRepository.getUserIds(alert.getId());
+            if (recipientIds.isEmpty()) {
+                LOGGER.warn("WhatsApp alert {} has no recipients", alert.getId());
+                return;
+            }
+            List<User> users = getUsers(recipientIds);
+
+            List<User> targets = new java.util.ArrayList<>();
+            for (User user : users) {
+                if (!hasWhatsappPhone(user)) {
+                    skippedNoPhone++;
+                    continue;
+                }
+                if (!alertSecurity.canAccessDevice(user.getId(), alertEvent.getDeviceId())
+                        || !alertSecurity.canReadEvent(user.getId(), alertEvent)) {
+                    skippedNoPermission++;
+                    continue;
+                }
+                targets.add(user);
+            }
+            if (targets.isEmpty()) {
+                LOGGER.info("Alert {} WhatsApp not sent: skippedNoPhone={}, skippedNoPermission={}",
+                        alert.getId(), skippedNoPhone, skippedNoPermission);
+                return;
+            }
+            int interval = getWhatsappIntervalMinutes(alert);
+            if (!acquireWhatsappSlot(alert.getId(), alertEvent.getDeviceId(), interval, System.currentTimeMillis())) {
+                LOGGER.info("Alert {} WhatsApp skipped for device {}: already sent in the last {} min",
+                        alert.getId(), alertEvent.getDeviceId(), interval);
+                return;
+            }
+
+            Notificator notificator;
+            try {
+                notificator = notificatorManager.getNotificator(CHANNEL_WHATSAPP);
+            } catch (RuntimeException e) {
+                LOGGER.warn("WhatsApp alert {} not sent: enable whatsapp in notificator.types", alert.getId());
+                return;
+            }
+
+            Device device = cacheManager.getObject(Device.class, alertEvent.getDeviceId());
+            if (device == null && alertEvent.getDeviceId() > 0) {
+                device = storage.getObject(Device.class, new Request(
+                        new Columns.All(), new Condition.Equals("id", alertEvent.getDeviceId())));
+            }
+            Geofence geofence = alertEvent.getGeofenceId() > 0
+                    ? cacheManager.getObject(Geofence.class, alertEvent.getGeofenceId()) : null;
+            if (geofence == null && alertEvent.getGeofenceId() > 0) {
+                geofence = storage.getObject(Geofence.class, new Request(
+                        new Columns.All(), new Condition.Equals("id", alertEvent.getGeofenceId())));
+            }
+            String deviceName = device != null ? device.getName() : alertEvent.getDeviceName();
+            String text = buildWhatsappText(
+                    alert, alertEvent, deviceName, geofence != null ? geofence.getName() : null);
+            NotificationMessage message = new NotificationMessage(
+                    buildPushTitle(alert, alertEvent), text, text, isPriority(alertEvent));
+
+            for (User user : targets) {
+                String deliveryKey = alertEvent.getId() + ":" + user.getId() + ":" + CHANNEL_WHATSAPP;
+                synchronized (deliveredEvents) {
+                    if (deliveredEvents.putIfAbsent(deliveryKey, Boolean.TRUE) != null) {
+                        continue;
+                    }
+                }
+                try {
+                    notificator.send(user, message, null, null);
+                    sent++;
+                } catch (Exception e) {
+                    failed++;
+                    LOGGER.warn("WhatsApp delivery failed for alert event {} recipient {}",
+                            alertEvent.getId(), user.getId(), e);
+                }
+            }
+            failed += Math.max(0, recipientIds.size() - users.size());
+            LOGGER.info("Alert {} WhatsApp delivery summary: sent={}, skippedNoPhone={}, "
+                            + "skippedNoPermission={}, failed={}",
+                    alert.getId(), sent, skippedNoPhone, skippedNoPermission, failed);
+        } catch (Exception e) {
+            LOGGER.warn("WhatsApp delivery failed for alert event {}", alertEvent.getId(), e);
+        }
+    }
+
+    public static boolean hasWhatsappPhone(User user) {
+        String phone = user.getPhone();
+        return phone != null && phone.replaceAll("[^0-9]", "").length() >= 8;
+    }
+
+    static int getWhatsappIntervalMinutes(Alert alert) {
+        Object value = alert.getAttributes().get(WHATSAPP_INTERVAL_ATTRIBUTE);
+        if (value != null) {
+            try {
+                int minutes = (int) Double.parseDouble(String.valueOf(value).trim());
+                if (WHATSAPP_INTERVALS.contains(minutes)) {
+                    return minutes;
+                }
+            } catch (NumberFormatException e) {
+                // valor inválido: se usa el intervalo por defecto
+            }
+        }
+        return WHATSAPP_DEFAULT_INTERVAL_MINUTES;
+    }
+
+    /** Reserva el envío de WhatsApp de esta alerta y vehículo si pasó el intervalo desde el último. */
+    boolean acquireWhatsappSlot(long alertId, long deviceId, int intervalMinutes, long now) {
+        String key = alertId + ":" + deviceId;
+        synchronized (lastWhatsappSent) {
+            Long last = lastWhatsappSent.get(key);
+            if (last != null && now - last < intervalMinutes * 60_000L) {
+                return false;
+            }
+            lastWhatsappSent.put(key, now);
+            return true;
+        }
+    }
+
+    /**
+     * Texto de la variable {{1}} de la plantilla: una sola línea (Meta no acepta saltos de línea en las
+     * variables), con lo que pasó, la severidad, la hora de Perú y el enlace al mapa.
+     */
+    static String buildWhatsappText(Alert alert, AlertEvent alertEvent, String deviceName, String geofenceName) {
+        String vehicle = deviceName != null && !deviceName.isBlank() ? deviceName : "Vehículo";
+        String type = alertEvent.getType();
+        String typeLabel = getTypeLabel(type);
+        String name = alert.getName() != null && !alert.getName().isBlank() ? alert.getName().strip() : typeLabel;
+        String detail;
+        if (Alert.TYPE_GEOFENCE_ENTER.equals(type) && geofenceName != null) {
+            detail = vehicle + " ingresó a la geocerca " + geofenceName;
+        } else if (Alert.TYPE_GEOFENCE_EXIT.equals(type) && geofenceName != null) {
+            detail = vehicle + " salió de la geocerca " + geofenceName;
+        } else if (Alert.TYPE_SPEED.equals(type) && alertEvent.getValue() > 0) {
+            detail = String.format(Locale.US, "%s va a %.1f km/h", vehicle, alertEvent.getValue());
+            if (alertEvent.getThreshold() > 0) {
+                detail += String.format(Locale.US, " (límite %.0f km/h)", alertEvent.getThreshold());
+            }
+        } else {
+            detail = name.equalsIgnoreCase(typeLabel) ? vehicle : vehicle + ": " + typeLabel;
+        }
+        List<String> parts = new java.util.ArrayList<>();
+        parts.add(name);
+        parts.add(detail);
+        parts.add("Severidad " + getSeverityLabel(alertEvent.getSeverity()));
+        if (alertEvent.getEventTime() != null) {
+            parts.add(formatPeruDateTime(alertEvent.getEventTime()));
+        }
+        if (alertEvent.getLatitude() != 0 || alertEvent.getLongitude() != 0) {
+            parts.add(String.format(Locale.US, "Mapa: https://maps.google.com/?q=%.6f,%.6f",
+                    alertEvent.getLatitude(), alertEvent.getLongitude()));
+        }
+        return String.join(" · ", parts).replaceAll("\\s+", " ");
     }
 
     private List<User> getUsers(List<Long> userIds) throws StorageException {

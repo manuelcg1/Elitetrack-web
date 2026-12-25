@@ -53,6 +53,7 @@ import LockIcon from '@mui/icons-material/Lock';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import TelegramIcon from '@mui/icons-material/Telegram';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -126,7 +127,28 @@ const notificationChannels = [
   },
   { key: 'telegram', label: 'Telegram', icon: TelegramIcon, color: '#229ED9' },
   { key: 'push', label: 'Push', icon: PhoneIphoneIcon, color: '#7C3AED' },
+  { key: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon, color: '#25D366', paid: true },
 ];
+
+// Canales que se envían a los destinatarios elegidos (los demás se ven en la plataforma).
+const recipientChannels = ['telegram', 'push', 'whatsapp'];
+
+// WhatsApp tiene costo: como máximo un mensaje por vehículo cada este intervalo (el servidor lo aplica).
+const whatsappIntervals = [
+  { value: 15, label: '15 min' },
+  { value: 30, label: '30 min' },
+  { value: 60, label: '1 hora' },
+  { value: 120, label: '2 horas' },
+];
+const defaultWhatsappInterval = 30;
+const getWhatsappInterval = (attributes) => {
+  const value = Number(attributes?.whatsappIntervalMinutes);
+  return whatsappIntervals.some((option) => option.value === value)
+    ? value
+    : defaultWhatsappInterval;
+};
+const whatsappIntervalLabel = (attributes) =>
+  whatsappIntervals.find((option) => option.value === getWhatsappInterval(attributes)).label;
 
 const joinNames = (names) =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
@@ -148,6 +170,30 @@ const PushChip = ({ devices }) => (
     icon={PhoneIphoneIcon}
     color={devices ? 'success' : 'warning'}
     label={devices ? `App en ${devices} ${devices === 1 ? 'equipo' : 'equipos'}` : 'Sin app'}
+  />
+);
+
+const WhatsAppChip = ({ phone }) => (
+  <StatusChip
+    icon={WhatsAppIcon}
+    color={phone ? 'success' : 'warning'}
+    label={phone || 'Sin teléfono'}
+  />
+);
+
+const PaidTag = () => (
+  <Chip
+    size="small"
+    label="Con costo"
+    sx={{
+      height: 18,
+      fontSize: 10.5,
+      fontWeight: 800,
+      textTransform: 'uppercase',
+      letterSpacing: '.02em',
+      bgcolor: 'rgba(251, 191, 36, 0.22)',
+      color: 'warning.dark',
+    }}
   />
 );
 
@@ -199,6 +245,7 @@ const channelHints = {
   bell: 'Queda en la lista de la campana del mapa (últimas 24 h)',
   telegram: 'Mensaje al chat vinculado del usuario',
   push: 'Notificación al celular con la app',
+  whatsapp: 'Mensaje al teléfono registrado del usuario',
 };
 
 const normalizeNotificationChannels = (value) => {
@@ -689,12 +736,12 @@ const MonitoringAlertsPage = () => {
   const alertMap = useMemo(() => new Map(alerts.map((alert) => [alert.id, alert])), [alerts]);
 
   // Acceso de los destinatarios a los vehículos y geocercas de la alerta: el servidor no envía
-  // Telegram ni Push a quien no puede ver el vehículo (o la geocerca, en alertas de geocerca).
+  // Telegram, Push ni WhatsApp a quien no puede ver el vehículo (o la geocerca, en alertas de geocerca).
   const [recipientAccess, setRecipientAccess] = useState({});
   const [recipientIssuesOpen, setRecipientIssuesOpen] = useState(false);
-  const needsRecipients =
-    item.attributes.notifications?.includes('telegram') ||
-    item.attributes.notifications?.includes('push');
+  const needsRecipients = recipientChannels.some((channel) =>
+    item.attributes.notifications?.includes(channel),
+  );
   const accessGeofenceIds = useMemo(
     () => (isGeofenceTransition(item.type) ? item.geofenceIds : []),
     [item.type, item.geofenceIds],
@@ -790,6 +837,7 @@ const MonitoringAlertsPage = () => {
   const platformEnabled = item.attributes.notifications?.includes('platform');
   const telegramEnabled = item.attributes.notifications?.includes('telegram');
   const pushEnabled = item.attributes.notifications?.includes('push');
+  const whatsappEnabled = item.attributes.notifications?.includes('whatsapp');
   const selectedRecipients = recipientOptions.filter((recipient) =>
     item.recipientIds.includes(recipient.userId),
   );
@@ -808,6 +856,14 @@ const MonitoringAlertsPage = () => {
   const telegramReach = selectedRecipients.filter(
     (recipient) => recipient.telegramLinked && recipientReachable(recipient.userId),
   ).length;
+  const whatsappReach = selectedRecipients.filter(
+    (recipient) => recipient.whatsappReady && recipientReachable(recipient.userId),
+  ).length;
+  const enabledRecipientChannels = [
+    telegramEnabled && 'Telegram',
+    pushEnabled && 'Push',
+    whatsappEnabled && 'WhatsApp',
+  ].filter(Boolean);
 
   // Todos los avisos sobre destinatarios en un solo bloque desplegable.
   const plural = (list, one, many) => (list.length > 1 ? many : one);
@@ -889,6 +945,31 @@ const MonitoringAlertsPage = () => {
         ),
       });
     }
+  }
+  if (whatsappEnabled && selectedRecipients.length) {
+    if (!whatsappReach) {
+      recipientIssues.push({
+        key: 'whatsapp-none',
+        severity: platformEnabled ? 'warning' : 'error',
+        content: 'Ningún destinatario tiene teléfono registrado y acceso al vehículo.',
+      });
+    }
+    selectedRecipients
+      .filter((recipient) => !recipient.whatsappReady && recipientReachable(recipient.userId))
+      .forEach((recipient) =>
+        recipientIssues.push({
+          key: `whatsapp-phone-${recipient.userId}`,
+          severity: 'warning',
+          content: (
+            <>
+              <strong>{recipient.name}</strong>
+              {' no tiene teléfono registrado: no recibirá WhatsApp.'}
+            </>
+          ),
+          href: `/settings/user/${recipient.userId}`,
+          action: 'Agregar teléfono',
+        }),
+      );
   }
   const issueErrors = recipientIssues.filter((issue) => issue.severity === 'error').length;
   const issueWarnings = recipientIssues.length - issueErrors;
@@ -1076,6 +1157,11 @@ const MonitoringAlertsPage = () => {
       item.attributes.notifications?.includes('platform') ||
       recipientOptions.some(
         (recipient) => item.recipientIds.includes(recipient.userId) && recipient.pushDevices > 0,
+      )) &&
+    (!item.attributes.notifications?.includes('whatsapp') ||
+      item.attributes.notifications?.includes('platform') ||
+      recipientOptions.some(
+        (recipient) => item.recipientIds.includes(recipient.userId) && recipient.whatsappReady,
       ));
 
   const loadData = async () => {
@@ -1659,6 +1745,11 @@ const MonitoringAlertsPage = () => {
                               notifications: event.target.checked
                                 ? [...new Set([...channels, channel.key])]
                                 : channels.filter((value) => value !== channel.key),
+                              ...(channel.key === 'whatsapp' &&
+                              event.target.checked &&
+                              !item.attributes.whatsappIntervalMinutes
+                                ? { whatsappIntervalMinutes: defaultWhatsappInterval }
+                                : {}),
                             });
                           }}
                         />
@@ -1678,9 +1769,12 @@ const MonitoringAlertsPage = () => {
                             <ChannelIcon fontSize="small" />
                           </Avatar>
                           <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 800 }}>
-                              {channel.label}
-                            </Typography>
+                            <Stack direction="row" spacing={0.75} alignItems="center">
+                              <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                                {channel.label}
+                              </Typography>
+                              {channel.paid && <PaidTag />}
+                            </Stack>
                             <Typography
                               variant="caption"
                               color="text.secondary"
@@ -1696,6 +1790,71 @@ const MonitoringAlertsPage = () => {
                 );
               })}
             </Box>
+            {whatsappEnabled && (
+              <Paper
+                variant="outlined"
+                sx={{ mt: 2, borderRadius: 2, overflow: 'hidden', borderColor: '#25D366' }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  sx={{ px: 1.75, py: 1.25, bgcolor: alpha('#25D366', 0.12) }}
+                >
+                  <WhatsAppIcon fontSize="small" sx={{ color: '#128C7E' }} />
+                  <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                    WhatsApp · control de envíos
+                  </Typography>
+                </Stack>
+                <Stack spacing={1.75} sx={{ p: 1.75 }}>
+                  {['low', 'medium'].includes(item.severity) ? (
+                    <Alert severity="warning" sx={{ py: 0.25 }}>
+                      {`Esta alerta es de severidad ${getSeverity(item.severity).label}. WhatsApp se recomienda para alertas Alta o Crítica; Plataforma, Campana, Telegram y Push no tienen costo.`}
+                    </Alert>
+                  ) : (
+                    <Alert severity="info" sx={{ py: 0.25 }}>
+                      Cada WhatsApp entregado tiene costo para la empresa. Solo se envía a los
+                      destinatarios con teléfono registrado.
+                    </Alert>
+                  )}
+                  <Box>
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="baseline"
+                      flexWrap="wrap"
+                      sx={{ columnGap: 2, mb: 0.75 }}
+                    >
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        Máximo un WhatsApp por vehículo cada
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Las repeticiones dentro de ese tiempo siguen llegando por los demás canales
+                      </Typography>
+                    </Stack>
+                    <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                      {whatsappIntervals.map((option) => {
+                        const selected = getWhatsappInterval(item.attributes) === option.value;
+                        return (
+                          <Chip
+                            key={option.value}
+                            label={option.label}
+                            clickable
+                            aria-pressed={selected}
+                            color={selected ? 'success' : 'default'}
+                            variant={selected ? 'filled' : 'outlined'}
+                            onClick={() =>
+                              updateAttributes({ whatsappIntervalMinutes: option.value })
+                            }
+                            sx={{ fontWeight: selected ? 800 : 500 }}
+                          />
+                        );
+                      })}
+                    </Stack>
+                  </Box>
+                </Stack>
+              </Paper>
+            )}
             {needsRecipients && (
               <Stack spacing={1.5} sx={{ mt: 3 }}>
                 <Box>
@@ -1707,9 +1866,7 @@ const MonitoringAlertsPage = () => {
                     sx={{ columnGap: 2 }}
                   >
                     <Typography variant="subtitle2" sx={{ fontWeight: 900 }}>
-                      {`Destinatarios · ${[telegramEnabled && 'Telegram', pushEnabled && 'Push']
-                        .filter(Boolean)
-                        .join(' y ')}`}
+                      {`Destinatarios · ${joinNames(enabledRecipientChannels)}`}
                     </Typography>
                     {!!selectedRecipients.length && (
                       <Typography variant="caption" color="text.secondary">
@@ -1717,6 +1874,8 @@ const MonitoringAlertsPage = () => {
                           pushEnabled && `Push: ${pushReach} de ${selectedRecipients.length}`,
                           telegramEnabled &&
                             `Telegram: ${telegramReach} de ${selectedRecipients.length}`,
+                          whatsappEnabled &&
+                            `WhatsApp: ${whatsappReach} de ${selectedRecipients.length}`,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -1756,6 +1915,7 @@ const MonitoringAlertsPage = () => {
                       <Stack direction="row" spacing={0.5}>
                         {telegramEnabled && <TelegramChip linked={option.telegramLinked} />}
                         {pushEnabled && <PushChip devices={option.pushDevices} />}
+                        {whatsappEnabled && <WhatsAppChip phone={option.maskedPhone} />}
                       </Stack>
                     </li>
                   )}
@@ -1811,6 +1971,7 @@ const MonitoringAlertsPage = () => {
                             />
                             {telegramEnabled && <TelegramChip linked={recipient.telegramLinked} />}
                             {pushEnabled && <PushChip devices={recipient.pushDevices} />}
+                            {whatsappEnabled && <WhatsAppChip phone={recipient.maskedPhone} />}
                           </Stack>
                         </Box>
                         <Tooltip title="Quitar destinatario">
@@ -2013,6 +2174,14 @@ const MonitoringAlertsPage = () => {
                         [
                           'Recibirán Telegram',
                           `${telegramReach} de ${selectedRecipients.length} (con Telegram y acceso)`,
+                        ],
+                      ]
+                    : []),
+                  ...(whatsappEnabled
+                    ? [
+                        [
+                          'Recibirán WhatsApp · con costo',
+                          `${whatsappReach} de ${selectedRecipients.length} (con teléfono y acceso) · máx. 1 por vehículo cada ${whatsappIntervalLabel(item.attributes)}`,
                         ],
                       ]
                     : []),
@@ -3185,11 +3354,12 @@ const MonitoringAlertsPage = () => {
                                   alert.attributes.notifications.includes(channel.key),
                                 )
                                 .map((channel) => {
-                                  const usesRecipients = ['telegram', 'push'].includes(channel.key);
-                                  const linked = (recipient) =>
-                                    channel.key === 'telegram'
-                                      ? recipient.telegramLinked
-                                      : recipient.pushDevices > 0;
+                                  const usesRecipients = recipientChannels.includes(channel.key);
+                                  const linked = (recipient) => {
+                                    if (channel.key === 'telegram') return recipient.telegramLinked;
+                                    if (channel.key === 'whatsapp') return recipient.whatsappReady;
+                                    return recipient.pushDevices > 0;
+                                  };
                                   const withoutRecipients =
                                     usesRecipients && !alert.recipientIds.length;
                                   const withUnlinkedRecipients =
@@ -3209,9 +3379,13 @@ const MonitoringAlertsPage = () => {
                                         withoutRecipients
                                           ? `${channel.label} sin destinatarios`
                                           : withUnlinkedRecipients
-                                            ? channel.key === 'telegram'
-                                              ? 'Hay destinatarios sin vincular a Telegram'
-                                              : 'Hay destinatarios sin la app vinculada'
+                                            ? {
+                                                telegram:
+                                                  'Hay destinatarios sin vincular a Telegram',
+                                                whatsapp:
+                                                  'Hay destinatarios sin teléfono registrado',
+                                              }[channel.key] ||
+                                              'Hay destinatarios sin la app vinculada'
                                             : `${channel.label} configurada correctamente`
                                       }
                                     >

@@ -486,4 +486,110 @@ public class AlertNotificationServiceTest {
         service.sendAsync(alert, event);
         verify(telegram).send(eq(user), any(NotificationMessage.class), eq(null), any());
     }
+
+    @Test
+    public void testWhatsappTextIsSingleLine() {
+        Alert alert = new Alert();
+        alert.setName("Exceso Panamericana");
+        AlertEvent event = new AlertEvent();
+        event.setType(Alert.TYPE_SPEED);
+        event.setValue(97);
+        event.setThreshold(80);
+        event.setSeverity(Alert.SEVERITY_HIGH);
+        event.setEventTime(Date.from(Instant.parse("2026-12-28T20:21:00Z")));
+        event.setLatitude(-8.54021);
+        event.setLongitude(-78.67654);
+
+        String text = AlertNotificationService.buildWhatsappText(alert, event, "CHR-580\nA", null);
+
+        assertEquals("Exceso Panamericana · CHR-580 A va a 97.0 km/h (límite 80 km/h) · Severidad alta"
+                + " · 28/12/2026 03:21 p. m. · Mapa: https://maps.google.com/?q=-8.540210,-78.676540", text);
+        assertFalse(text.contains("\n"));
+    }
+
+    @Test
+    public void testWhatsappTextWithoutNameOrPosition() {
+        AlertEvent event = new AlertEvent();
+        event.setType(Alert.TYPE_POWER_CUT);
+        event.setSeverity(Alert.SEVERITY_CRITICAL);
+
+        assertEquals("Energía desconectada · T3X-458 · Severidad crítica",
+                AlertNotificationService.buildWhatsappText(new Alert(), event, "T3X-458", null));
+    }
+
+    @Test
+    public void testWhatsappIntervalDefaultsAndLimits() {
+        Alert alert = new Alert();
+        assertEquals(30, AlertNotificationService.getWhatsappIntervalMinutes(alert));
+        alert.set(AlertNotificationService.WHATSAPP_INTERVAL_ATTRIBUTE, 60);
+        assertEquals(60, AlertNotificationService.getWhatsappIntervalMinutes(alert));
+        alert.set(AlertNotificationService.WHATSAPP_INTERVAL_ATTRIBUTE, "120");
+        assertEquals(120, AlertNotificationService.getWhatsappIntervalMinutes(alert));
+        alert.set(AlertNotificationService.WHATSAPP_INTERVAL_ATTRIBUTE, 1);
+        assertEquals(30, AlertNotificationService.getWhatsappIntervalMinutes(alert));
+        alert.set(AlertNotificationService.WHATSAPP_INTERVAL_ATTRIBUTE, "abc");
+        assertEquals(30, AlertNotificationService.getWhatsappIntervalMinutes(alert));
+    }
+
+    @Test
+    public void testWhatsappSlotPerAlertAndVehicle() {
+        AlertNotificationService service = new AlertNotificationService(
+                mock(Storage.class), mock(CacheManager.class), mock(NotificatorManager.class),
+                mock(ExecutorService.class), mock(AlertRecipientRepository.class), mock(AlertSecurity.class));
+        long start = 1_000_000L;
+
+        assertTrue(service.acquireWhatsappSlot(1, 10, 30, start));
+        assertFalse(service.acquireWhatsappSlot(1, 10, 30, start + 29 * 60_000L));
+        assertTrue(service.acquireWhatsappSlot(1, 11, 30, start + 60_000L));
+        assertTrue(service.acquireWhatsappSlot(2, 10, 30, start + 60_000L));
+        assertTrue(service.acquireWhatsappSlot(1, 10, 30, start + 30 * 60_000L));
+    }
+
+    @Test
+    public void testWhatsappSendsOncePerIntervalAndSkipsUsersWithoutPhone() throws Exception {
+        Storage storage = mock(Storage.class);
+        CacheManager cacheManager = mock(CacheManager.class);
+        NotificatorManager notificatorManager = mock(NotificatorManager.class);
+        ExecutorService executorService = mock(ExecutorService.class);
+        Notificator whatsapp = mock(Notificator.class);
+        AlertNotificationService service = createService(
+                storage, cacheManager, notificatorManager, executorService);
+
+        Alert alert = new Alert();
+        alert.setId(5);
+        alert.setName("Corte de energía");
+        alert.getAttributes().put("notifications", List.of("platform", "whatsapp"));
+
+        User withPhone = new User();
+        withPhone.setId(7);
+        withPhone.setPhone("+51 964 392 521");
+        User withoutPhone = new User();
+        withoutPhone.setId(8);
+        when(storage.getObjects(eq(User.class), any(Request.class))).thenReturn(List.of(withPhone, withoutPhone));
+        when(notificatorManager.getNotificator("whatsapp")).thenReturn(whatsapp);
+
+        Device device = new Device();
+        device.setId(10);
+        device.setName("T3X-458");
+        when(cacheManager.getObject(Device.class, 10)).thenReturn(device);
+
+        AlertEvent first = new AlertEvent();
+        first.setId(50);
+        first.setDeviceId(10);
+        first.setType(Alert.TYPE_POWER_CUT);
+        first.setSeverity(Alert.SEVERITY_CRITICAL);
+        service.sendAsync(alert, first);
+
+        AlertEvent repeated = new AlertEvent();
+        repeated.setId(51);
+        repeated.setDeviceId(10);
+        repeated.setType(Alert.TYPE_POWER_CUT);
+        service.sendAsync(alert, repeated);
+
+        ArgumentCaptor<NotificationMessage> captor = ArgumentCaptor.forClass(NotificationMessage.class);
+        verify(whatsapp, times(1)).send(eq(withPhone), captor.capture(), eq(null), eq(null));
+        verify(whatsapp, never()).send(eq(withoutPhone), any(), any(), any());
+        assertTrue(captor.getValue().digest().startsWith("Corte de energía · T3X-458: Energía desconectada"));
+        assertTrue(captor.getValue().priority());
+    }
 }

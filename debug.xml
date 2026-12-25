@@ -31,4 +31,11 @@
     <entry key='atrack.custom'>true</entry>
     <entry key='intellitrac.port'>6037</entry>
 
+    <!-- WhatsApp Cloud API (cuenta Elitetrack, +51 964 392 521). El token va en la variable de entorno
+         NOTIFICATOR_WHATSAPP_TOKEN, con CONFIG_USE_ENVIRONMENT_VARIABLES=true; nunca en este archivo. -->
+    <entry key='notificator.types'>web,mail,command,whatsapp</entry>
+    <entry key='notificator.whatsapp.phoneNumberId'>1555559857636436</entry>
+    <entry key='notificator.whatsapp.templateName'>alerta_flota</entry>
+    <entry key='notificator.whatsapp.templateLanguage'>es_PE</entry>
+
 </properties>
