@@ -80,6 +80,31 @@ public class NotificatorWhatsapp extends Notificator {
         private Template template = new Template();
     }
 
+    private static final int MAX_PARAMETER_LENGTH = 900;
+
+    /**
+     * Meta rejects template parameters with new lines, tabs or more than four consecutive spaces.
+     */
+    static String formatParameter(String text) {
+        if (text == null) {
+            return "";
+        }
+        String result = text.strip()
+                .replaceAll("\\s*[\\r\\n]+\\s*", " · ")
+                .replaceAll("[\\t ]+", " ");
+        if (result.length() > MAX_PARAMETER_LENGTH) {
+            result = result.substring(0, MAX_PARAMETER_LENGTH - 1).stripTrailing() + "…";
+        }
+        return result;
+    }
+
+    /**
+     * Meta expects the number in international format; spaces, dashes and the leading plus are removed.
+     */
+    static String formatRecipient(String phone) {
+        return phone == null ? "" : phone.replaceAll("[^0-9]", "");
+    }
+
     @Inject
     public NotificatorWhatsapp(Config config, NotificationFormatter notificationFormatter, Client client) {
         super(notificationFormatter);
@@ -93,8 +118,8 @@ public class NotificatorWhatsapp extends Notificator {
     @Override
     public void send(User user, NotificationMessage shortMessage, Event event, Position position)
             throws MessageException {
-        String recipient = user.getPhone();
-        if (recipient == null || recipient.isBlank()) {
+        String recipient = formatRecipient(user.getPhone());
+        if (recipient.isEmpty()) {
             return;
         }
 
@@ -103,7 +128,7 @@ public class NotificatorWhatsapp extends Notificator {
         }
 
         Parameter parameter = new Parameter();
-        parameter.text = shortMessage.digest();
+        parameter.text = formatParameter(shortMessage.digest());
         Component component = new Component();
         component.parameters = List.of(parameter);
 

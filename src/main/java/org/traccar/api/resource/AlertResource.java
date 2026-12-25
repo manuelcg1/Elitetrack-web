@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.traccar.alert.AlertCache;
 import org.traccar.alert.AlertGeofenceStateManager;
+import org.traccar.alert.AlertNotificationService;
 import org.traccar.alert.AlertSecurity;
 import org.traccar.alert.AlertRecipientRepository;
 import org.traccar.api.BaseResource;
@@ -58,7 +59,7 @@ public class AlertResource extends BaseResource {
 
     public record Recipient(
             long userId, String name, String email, boolean telegramLinked, String maskedChatId,
-            int pushDevices) {
+            int pushDevices, boolean whatsappReady, String maskedPhone) {
     }
 
     /** Vehículos y geocercas de una alerta (aún sin guardar) para revisar el acceso de los destinatarios. */
@@ -399,8 +400,25 @@ public class AlertResource extends BaseResource {
         String chatId = user.getString("telegramChatId");
         String maskedChatId = chatId != null && !chatId.isBlank()
                 ? "••••••" + chatId.substring(Math.max(0, chatId.length() - 4)) : null;
+        boolean whatsappReady = AlertNotificationService.hasWhatsappPhone(user);
         return new Recipient(user.getId(), user.getName(), user.getEmail(),
-                chatId != null && !chatId.isBlank(), maskedChatId, countPushDevices(user));
+                chatId != null && !chatId.isBlank(), maskedChatId, countPushDevices(user),
+                whatsappReady, whatsappReady ? maskPhone(user.getPhone()) : null);
+    }
+
+    /** «+51 964 392 521» → «+51 964 *** 521»: solo lo necesario para reconocer el número. */
+    static String maskPhone(String phone) {
+        String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+        if (digits.length() < 7) {
+            return "***";
+        }
+        String last = digits.substring(digits.length() - 3);
+        if (digits.length() > 9) {
+            String country = digits.substring(0, digits.length() - 9);
+            String first = digits.substring(digits.length() - 9, digits.length() - 6);
+            return "+" + country + " " + first + " *** " + last;
+        }
+        return digits.substring(0, 3) + " *** " + last;
     }
 
     /** Equipos con la app vinculada: tokens guardados por la app al iniciar sesión. */
