@@ -46,6 +46,12 @@ import java.util.Set;
 @RequestScoped
 public class PermissionsService {
 
+    /**
+     * Atributos de usuario que dan permisos o habilitan servicios fuera de Traccar; solo los cambia un administrador.
+     * gestionRol: rol en la API de Gestión. whatsappBot: consultas por WhatsApp.
+     */
+    static final Set<String> ADMIN_USER_ATTRIBUTES = Set.of("gestionRol", "whatsappBot");
+
     private final Storage storage;
 
     private Server server;
@@ -278,6 +284,24 @@ public class PermissionsService {
         }
         if (before.getFixedEmail() && !before.getEmail().equals(after.getEmail())) {
             checkAdmin(userId);
+        }
+    }
+
+    /**
+     * Si quien guarda no es administrador, conserva el valor anterior de los atributos reservados. No se rechaza la
+     * petición: la web y la app envían el usuario completo al registrar el token push o aceptar los términos, y una
+     * sesión abierta antes de un cambio del administrador traería valores viejos.
+     */
+    public void keepAdminAttributes(long userId, User before, User after) throws StorageException {
+        if (userId > 0 && !notAdmin(userId)) {
+            return;
+        }
+        for (String key : ADMIN_USER_ATTRIBUTES) {
+            if (before.hasAttribute(key)) {
+                after.getAttributes().put(key, before.getAttributes().get(key));
+            } else {
+                after.getAttributes().remove(key);
+            }
         }
     }
 

@@ -102,6 +102,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         if (entity instanceof User after) {
             User before = (User) previous;
             permissionsService.checkUserUpdate(getUserId(), before, after);
+            permissionsService.keepAdminAttributes(getUserId(), before, after);
             skipReadonly = permissionsService.getUser(getUserId())
                     .compare(after, "notificationTokens", "termsAccepted");
         } else if (entity instanceof Group group) {
