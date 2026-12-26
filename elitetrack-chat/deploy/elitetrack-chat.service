@@ -1,0 +1,18 @@
+[Unit]
+Description=Elitetrack - chatbot de WhatsApp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=elitetrack
+WorkingDirectory=/home/elitetrack/elitetrack-chat
+EnvironmentFile=/home/elitetrack/elitetrack-chat/.env
+# Un solo proceso: el orden de los mensajes y las sesiones viven en memoria.
+ExecStart=/home/elitetrack/elitetrack-chat/.venv/bin/uvicorn chat.app:principal --factory --host 127.0.0.1 --port 8092 --workers 1 --no-access-log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
