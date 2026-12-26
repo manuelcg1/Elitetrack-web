@@ -228,7 +228,7 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
         return path.equals("users/" + userId) && ("GET".equals(method) || "PUT".equals(method));
     }
 
-    private Set<String> getMenuKeys(String path, String method) {
+    static Set<String> getMenuKeys(String path, String method) {
         if (path.startsWith("roles")) {
             return Set.of(MenuKeys.ROLES);
         }
@@ -237,6 +237,10 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
         }
         if (path.startsWith("geofences") || path.startsWith("geofenceFolders")) {
             return Set.of(MenuKeys.GEOFENCES, MenuKeys.MAP, MenuKeys.REPORTS, MenuKeys.SETTINGS, MenuKeys.MONITORING);
+        }
+        if (path.equals("alert-events/assigned") && "GET".equals(method)) {
+            // Lectura de los vehículos asignados (app y chatbot): decide el permiso sobre el vehículo, no el módulo.
+            return Set.of();
         }
         if (path.startsWith("alerts") || path.startsWith("alert-events")) {
             return Set.of(MenuKeys.ALERTS);
