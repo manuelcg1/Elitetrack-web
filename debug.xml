@@ -35,7 +35,7 @@
          NOTIFICATOR_WHATSAPP_TOKEN, con CONFIG_USE_ENVIRONMENT_VARIABLES=true; nunca en este archivo. -->
     <entry key='notificator.types'>web,mail,command,whatsapp</entry>
     <entry key='notificator.whatsapp.phoneNumberId'>1555559857636436</entry>
-    <entry key='notificator.whatsapp.templateName'>alerta_flota</entry>
+    <entry key='notificator.whatsapp.templateName'>alerta_unidad</entry>
     <entry key='notificator.whatsapp.templateLanguage'>es_PE</entry>
 
 </properties>
