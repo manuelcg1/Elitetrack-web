@@ -34,6 +34,7 @@ import GeofenceTypeDialog from './GeofenceTypeDialog';
 import GeofenceDeleteDialog from './GeofenceDeleteDialog';
 import GeofenceHideDialog from './GeofenceHideDialog';
 import GeofenceHiddenDialog from './GeofenceHiddenDialog';
+import loadGeofenceList from './loadGeofenceList';
 
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { errorsActions, geofencesActions } from '../store';
@@ -533,15 +534,15 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
   const loadData = useCallback(async () => {
     if (admin) {
       // El administrador ve todo, también lo que crean los usuarios.
-      const [foldersResponse, geofencesResponse, usersResponse] = await Promise.all([
+      const [foldersResponse, geofencesData, usersResponse] = await Promise.all([
         fetchOrThrow('/api/geofenceFolders?all=true'),
-        fetchOrThrow('/api/geofences?all=true'),
+        loadGeofenceList(true),
         fetchOrThrow('/api/users'),
       ]);
       const usersData = await usersResponse.json();
       setFolders(await foldersResponse.json());
       setUsers(Object.fromEntries(usersData.map((user) => [user.id, user])));
-      dispatch(geofencesActions.refresh(await geofencesResponse.json()));
+      dispatch(geofencesActions.refresh(geofencesData));
     } else {
       // El usuario ve lo asignado (directo o por carpeta) y lo que creó.
       const [accessResponse, ownFoldersResponse, hiddenResponse] = await Promise.all([

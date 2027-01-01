@@ -13,6 +13,8 @@ import { useCatchCallback } from '../../reactHelper';
 import drawTheme from './theme';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import fetchOrThrow from '../../common/util/fetchOrThrow';
+import loadGeofenceList from '../../other/loadGeofenceList';
+import { useAdministrator } from '../../common/util/permissions';
 
 MapboxDraw.constants.classes.CONTROL_BASE = 'maplibregl-ctrl';
 MapboxDraw.constants.classes.CONTROL_PREFIX = 'maplibregl-ctrl-';
@@ -68,10 +70,12 @@ const MapGeofenceEdit = ({
   const geofences = useSelector((state) => state.geofences.items);
   const visibleIds = useSelector((state) => state.geofences.visibleIds);
 
+  const admin = useAdministrator();
+
+  // Misma lista que el árbol de Geo-Zonas; con '/api/geofences' solo llegarían las directas.
   const refreshGeofences = useCatchCallback(async () => {
-    const response = await fetchOrThrow('/api/geofences');
-    dispatch(geofencesActions.refresh(await response.json()));
-  }, [dispatch]);
+    dispatch(geofencesActions.refresh(await loadGeofenceList(admin)));
+  }, [dispatch, admin]);
 
   useEffect(() => {
     refreshGeofences();
