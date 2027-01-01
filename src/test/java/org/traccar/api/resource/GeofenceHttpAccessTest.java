@@ -90,7 +90,8 @@ public class GeofenceHttpAccessTest {
             sql("UPDATE tc_users SET administrator = TRUE WHERE id = 4");
             sql("ALTER TABLE tc_user_geofence ADD PRIMARY KEY (userid,geofenceid)");
             sql("ALTER TABLE tc_user_geofence ADD FOREIGN KEY (userid) REFERENCES tc_users(id)");
-            sql("ALTER TABLE tc_user_geofence ADD FOREIGN KEY (geofenceid) REFERENCES tc_geofences(id)");
+            sql("ALTER TABLE tc_user_geofence ADD FOREIGN KEY (geofenceid) REFERENCES tc_geofences(id)"
+                    + " ON DELETE CASCADE");
             // Columnas nuevas después de los INSERT posicionales de arriba.
             sql("ALTER TABLE tc_users ADD COLUMN name VARCHAR");
             for (String table : List.of("tc_geofences", "tc_geofence_folders")) {
