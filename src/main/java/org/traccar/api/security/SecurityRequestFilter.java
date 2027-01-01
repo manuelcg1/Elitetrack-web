@@ -40,8 +40,12 @@ import java.security.GeneralSecurityException;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public class SecurityRequestFilter implements ContainerRequestFilter {
+
+    private static final Pattern HIDE_PATH =
+            Pattern.compile("(geofences|geofenceFolders)/\\d+/hide");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SecurityRequestFilter.class);
 
@@ -187,6 +191,10 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
         }
         if (path.startsWith("alert-events")) {
             return rules(rule(MenuKeys.ALERTS));
+        }
+        // Quitar de mi cuenta / recuperar solo cambia lo que ve el propio usuario: basta con el nivel «Ver».
+        if (HIDE_PATH.matcher(path).matches()) {
+            return List.of();
         }
         if (path.startsWith("geofences") || path.startsWith("geofenceFolders")) {
             return rules(rule(MenuKeys.GEOFENCES), rule(MenuKeys.SETTINGS));

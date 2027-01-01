@@ -20,7 +20,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.Context;
 import org.traccar.api.BaseResource;
 import org.traccar.helper.LogAction;
+import org.traccar.model.BaseModel;
+import org.traccar.model.Geofence;
+import org.traccar.model.GeofenceFolder;
+import org.traccar.model.HiddenGeofence;
+import org.traccar.model.HiddenGeofenceFolder;
 import org.traccar.model.Permission;
+import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
@@ -124,6 +130,7 @@ public class PermissionsResource  extends BaseResource {
         }
         // Authorize the entire request before its first write; commit before notifying any cache or audit sink.
         storage.updatePermissions(additions, removals);
+        restoreHidden(additions);
         boolean refreshPending = false;
         try {
             cacheManager.invalidatePermissions(additions, removals);
@@ -153,6 +160,32 @@ public class PermissionsResource  extends BaseResource {
                 .header("X-Permission-Audit", auditPending ? "pending" : "complete").build();
     }
 
+    /**
+     * Si un administrador vuelve a asignar una geocerca o carpeta que el usuario había quitado de su
+     * cuenta, vuelve a verla. Es complementario: un fallo aquí no revierte la asignación.
+     */
+    private void restoreHidden(List<Permission> additions) {
+        for (Permission permission : additions) {
+            if (!permission.getOwnerClass().equals(User.class)) {
+                continue;
+            }
+            Class<? extends BaseModel> hidden = null;
+            if (permission.getPropertyClass().equals(Geofence.class)) {
+                hidden = HiddenGeofence.class;
+            } else if (permission.getPropertyClass().equals(GeofenceFolder.class)) {
+                hidden = HiddenGeofenceFolder.class;
+            }
+            if (hidden != null) {
+                try {
+                    storage.removePermission(new Permission(
+                            User.class, permission.getOwnerId(), hidden, permission.getPropertyId()));
+                } catch (StorageException e) {
+                    LOGGER.warn("Could not restore hidden item for user {}", permission.getOwnerId(), e);
+                }
+            }
+        }
+    }
+
     private List<Permission> validatePermissions(List<LinkedHashMap<String, Long>> entities, Set<String> seen)
             throws StorageException {
         List<Permission> permissions = new ArrayList<>();
@@ -165,6 +198,10 @@ public class PermissionsResource  extends BaseResource {
                 var clazz = key != null && key.endsWith("Id") ? Permission.getKeyClass(key) : null;
                 if (clazz == null || !Permission.getKey(clazz).equals(key)
                         || entry.getValue() == null || entry.getValue() <= 0) {
+                    throw new jakarta.ws.rs.BadRequestException("Invalid permission identifier");
+                }
+                // Lo que un usuario quitó de su cuenta se maneja solo desde /geofences/{id}/hide.
+                if (clazz.equals(HiddenGeofence.class) || clazz.equals(HiddenGeofenceFolder.class)) {
                     throw new jakarta.ws.rs.BadRequestException("Invalid permission identifier");
                 }
             }

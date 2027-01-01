@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Alert,
   Accordion,
   AccordionSummary,
   AccordionDetails,
@@ -19,6 +20,8 @@ import SettingsMenu from './components/SettingsMenu';
 import SelectField from '../common/components/SelectField';
 import { geofencesActions } from '../store';
 import useSettingsStyles from './common/useSettingsStyles';
+import GeofenceOriginCard from './components/GeofenceOriginCard';
+import { useAdministrator } from '../common/util/permissions';
 
 const GeofencePage = () => {
   const { classes } = useSettingsStyles();
@@ -31,6 +34,12 @@ const GeofencePage = () => {
   const geofenceAttributes = useGeofenceAttributes(t);
 
   const [item, setItem] = useState();
+
+  const admin = useAdministrator();
+  const userId = useSelector((state) => state.session.user.id);
+  // Lo asignado por EliteTrack solo lo modifica quien lo creó o un administrador.
+  const owned = !item?.id || admin || (Boolean(item.createdBy) && item.createdBy === userId);
+  const readOnly = !owned;
 
   useEffect(() => {
     if (item && folderPath && item.attributes?.folderPath !== folderPath) {
@@ -48,7 +57,7 @@ const GeofencePage = () => {
     dispatch(geofencesActions.update([result]));
   };
 
-  const validate = () => item && item.name && item.area;
+  const validate = () => owned && item && item.name && item.area;
 
   return (
     <EditItemView
@@ -62,6 +71,21 @@ const GeofencePage = () => {
     >
       {item && (
         <>
+          {readOnly && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Asignada por EliteTrack: puedes verla, pero no modificarla. Si ya no la necesitas,
+              quítala de tu cuenta desde Geo-Zonas.
+            </Alert>
+          )}
+          {admin && item.id && (
+            <GeofenceOriginCard
+              id={item.id}
+              onReviewed={(reviewedAt) => {
+                setItem({ ...item, reviewedAt, reviewedBy: userId });
+                dispatch(geofencesActions.update([{ ...item, reviewedAt, reviewedBy: userId }]));
+              }}
+            />
+          )}
           <Accordion defaultExpanded>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Typography variant="subtitle1">{t('sharedRequired')}</Typography>
@@ -71,6 +95,7 @@ const GeofencePage = () => {
                 value={item.name || ''}
                 onChange={(event) => setItem({ ...item, name: event.target.value })}
                 label={t('sharedName')}
+                disabled={readOnly}
               />
 
               {folderPath && <TextField value={folderPath} label="Carpeta" disabled />}
@@ -86,17 +111,20 @@ const GeofencePage = () => {
                 value={item.description || ''}
                 onChange={(event) => setItem({ ...item, description: event.target.value })}
                 label={t('sharedDescription')}
+                disabled={readOnly}
               />
               <SelectField
                 value={item.calendarId}
                 onChange={(event) => setItem({ ...item, calendarId: Number(event.target.value) })}
                 endpoint="/api/calendars"
                 label={t('sharedCalendar')}
+                disabled={readOnly}
               />
               <FormControlLabel
                 control={
                   <Checkbox
                     checked={item.attributes?.hide || false}
+                    disabled={readOnly}
                     onChange={(e) =>
                       setItem({
                         ...item,

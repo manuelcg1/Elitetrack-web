@@ -72,9 +72,22 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         }
     }
 
+    /** Reglas propias de un tipo antes de crear (p. ej. autoría de geocercas). Por defecto, ninguna. */
+    protected void beforeAdd(T entity) throws Exception {
+    }
+
+    /** Reglas propias de un tipo antes de modificar. {@code previous} es lo guardado. */
+    protected void beforeUpdate(T previous, T entity) throws Exception {
+    }
+
+    /** Reglas propias de un tipo antes de eliminar. {@code previous} es lo guardado. */
+    protected void beforeRemove(T previous) throws Exception {
+    }
+
     @POST
     public Response add(T entity) throws Exception {
         permissionsService.checkEdit(getUserId(), entity, true, false);
+        beforeAdd(entity);
 
         entity.setId(storage.addObject(entity, new Request(new Columns.Exclude("id"))));
         actionLogger.create(request, getUserId(), entity);
@@ -112,6 +125,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         }
 
         permissionsService.checkEdit(getUserId(), entity, false, skipReadonly);
+        beforeUpdate(previous, entity);
 
         storage.updateObject(entity, new Request(
                 new Columns.Exclude("id"),
@@ -137,6 +151,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
 
         T previous = storage.getObject(baseClass, new Request(
                 new Columns.All(), new Condition.Equals("id", id)));
+        beforeRemove(previous);
         storage.removeObject(baseClass, new Request(new Condition.Equals("id", id)));
         cacheManager.invalidateObject(true, baseClass, id, ObjectOperation.DELETE);
 

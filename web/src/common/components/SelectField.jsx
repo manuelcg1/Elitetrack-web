@@ -36,6 +36,7 @@ const SelectField = ({
   helperText,
   placeholder,
   singleLine,
+  disabled = false,
 }) => {
   const { classes } = useStyles();
   const [items, setItems] = useState();
@@ -70,6 +71,7 @@ const SelectField = ({
       <Autocomplete
         size={singleLine ? 'small' : 'medium'}
         multiple={multiple}
+        disabled={disabled}
         className={multiple && singleLine ? classes.autocompleteMultiple : undefined}
         options={items}
         getOptionLabel={getOptionLabel}

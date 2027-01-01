@@ -27,6 +27,8 @@ public class GeofenceReadAccessLoadTest {
             statement.execute("CREATE TABLE tc_geofence_folders (id BIGINT PRIMARY KEY, name VARCHAR, parentid BIGINT)");
             statement.execute("CREATE TABLE tc_geofences (id BIGINT PRIMARY KEY, attributes VARCHAR)");
             statement.execute("CREATE TABLE tc_user_geofencefolder (userid BIGINT, geofencefolderid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofence (userid BIGINT, hiddengeofenceid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofencefolder (userid BIGINT, hiddengeofencefolderid BIGINT)");
             statement.execute("CREATE TABLE tc_user_geofence (userid BIGINT, geofenceid BIGINT)");
             statement.execute("INSERT INTO tc_users (id) SELECT X FROM SYSTEM_RANGE(1,20)");
             statement.execute("INSERT INTO tc_geofence_folders SELECT X, 'Folder', 0 FROM SYSTEM_RANGE(1,100)");

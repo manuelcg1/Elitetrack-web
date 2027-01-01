@@ -142,6 +142,8 @@ public class PostgresGeofenceValidationTest {
             statement.execute("CREATE TABLE tc_users (id BIGINT PRIMARY KEY)");
             statement.execute("CREATE TABLE tc_geofence_folders (id BIGINT PRIMARY KEY, parentid BIGINT DEFAULT 0)");
             statement.execute("CREATE TABLE tc_user_geofencefolder (userid BIGINT, geofencefolderid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofence (userid BIGINT, hiddengeofenceid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofencefolder (userid BIGINT, hiddengeofencefolderid BIGINT)");
             statement.execute("INSERT INTO tc_users VALUES (3000000000)");
             statement.execute("INSERT INTO tc_geofence_folders VALUES (4000000000,0)");
             statement.execute("INSERT INTO tc_user_geofencefolder VALUES (3000000000,4000000000)");
@@ -201,6 +203,8 @@ public class PostgresGeofenceValidationTest {
             statement.execute("CREATE TABLE tc_geofence_folders (id BIGINT PRIMARY KEY, name VARCHAR, parentid BIGINT)");
             statement.execute("CREATE TABLE tc_geofences (id BIGINT PRIMARY KEY, attributes VARCHAR)");
             statement.execute("CREATE TABLE tc_user_geofencefolder (userid BIGINT, geofencefolderid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofence (userid BIGINT, hiddengeofenceid BIGINT)");
+            statement.execute("CREATE TABLE tc_user_hiddengeofencefolder (userid BIGINT, hiddengeofencefolderid BIGINT)");
             statement.execute("CREATE TABLE tc_user_geofence (userid BIGINT, geofenceid BIGINT)");
             statement.execute("INSERT INTO tc_users (id) SELECT generate_series(1,20)");
             statement.execute("INSERT INTO tc_geofence_folders SELECT x, 'Folder', 0 FROM generate_series(1,100) x");

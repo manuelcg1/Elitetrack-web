@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+
+  <!--
+    Autoría y revisión de geocercas y carpetas, y geocercas que cada usuario quitó de su cuenta.
+    Todo es aditivo: columnas que aceptan NULL (lo existente queda como de EliteTrack, sin revisión
+    pendiente) y dos tablas nuevas. No modifica ni borra datos.
+  -->
+
+  <changeSet author="elitetrack" id="geofence-ownership-columns">
+    <preConditions onFail="MARK_RAN" onError="HALT">
+      <not><columnExists tableName="tc_geofences" columnName="createdby" /></not>
+    </preConditions>
+    <addColumn tableName="tc_geofences">
+      <column name="createdby" type="INT" />
+      <column name="createdat" type="TIMESTAMP" />
+      <column name="reviewedby" type="INT" />
+      <column name="reviewedat" type="TIMESTAMP" />
+    </addColumn>
+  </changeSet>
+
+  <changeSet author="elitetrack" id="geofence-ownership-folder-columns">
+    <preConditions onFail="MARK_RAN" onError="HALT">
+      <not><columnExists tableName="tc_geofence_folders" columnName="createdby" /></not>
+    </preConditions>
+    <addColumn tableName="tc_geofence_folders">
+      <column name="createdby" type="INT" />
+      <column name="createdat" type="TIMESTAMP" />
+      <column name="reviewedby" type="INT" />
+      <column name="reviewedat" type="TIMESTAMP" />
+    </addColumn>
+  </changeSet>
+
+  <!-- Pendientes de revisión: solo las creadas por usuarios y aún no revisadas. -->
+  <changeSet author="elitetrack" id="geofence-ownership-review-indexes">
+    <preConditions onFail="MARK_RAN" onError="HALT">
+      <not><indexExists tableName="tc_geofences" indexName="idx_geofences_createdby" /></not>
+    </preConditions>
+    <createIndex tableName="tc_geofences" indexName="idx_geofences_createdby">
+      <column name="createdby" />
+    </createIndex>
+    <createIndex tableName="tc_geofence_folders" indexName="idx_geofence_folders_createdby">
+      <column name="createdby" />
+    </createIndex>
+  </changeSet>
+
+  <!-- Columnas en el orden que usa DatabaseStorage.addPermission: dueño y luego propiedad. -->
+  <changeSet author="elitetrack" id="geofence-ownership-hidden-geofence">
+    <preConditions onFail="MARK_RAN" onError="HALT">
+      <not><tableExists tableName="tc_user_hiddengeofence" /></not>
+    </preConditions>
+    <createTable tableName="tc_user_hiddengeofence">
+      <column name="userid" type="INT"><constraints nullable="false" /></column>
+      <column name="hiddengeofenceid" type="INT"><constraints nullable="false" /></column>
+    </createTable>
+    <addPrimaryKey tableName="tc_user_hiddengeofence" columnNames="userid,hiddengeofenceid"
+        constraintName="pk_user_hiddengeofence" />
+    <addForeignKeyConstraint baseTableName="tc_user_hiddengeofence" baseColumnNames="userid"
+        constraintName="fk_user_hiddengeofence_user" referencedTableName="tc_users"
+        referencedColumnNames="id" onDelete="CASCADE" />
+    <addForeignKeyConstraint baseTableName="tc_user_hiddengeofence" baseColumnNames="hiddengeofenceid"
+        constraintName="fk_user_hiddengeofence_geofence" referencedTableName="tc_geofences"
+        referencedColumnNames="id" onDelete="CASCADE" />
+    <createIndex tableName="tc_user_hiddengeofence" indexName="idx_user_hiddengeofence_geofence">
+      <column name="hiddengeofenceid" />
+    </createIndex>
+  </changeSet>
+
+  <changeSet author="elitetrack" id="geofence-ownership-hidden-folder">
+    <preConditions onFail="MARK_RAN" onError="HALT">
+      <not><tableExists tableName="tc_user_hiddengeofencefolder" /></not>
+    </preConditions>
+    <createTable tableName="tc_user_hiddengeofencefolder">
+      <column name="userid" type="INT"><constraints nullable="false" /></column>
+      <column name="hiddengeofencefolderid" type="BIGINT"><constraints nullable="false" /></column>
+    </createTable>
+    <addPrimaryKey tableName="tc_user_hiddengeofencefolder" columnNames="userid,hiddengeofencefolderid"
+        constraintName="pk_user_hiddengeofencefolder" />
+    <addForeignKeyConstraint baseTableName="tc_user_hiddengeofencefolder" baseColumnNames="userid"
+        constraintName="fk_user_hiddengeofencefolder_user" referencedTableName="tc_users"
+        referencedColumnNames="id" onDelete="CASCADE" />
+    <addForeignKeyConstraint baseTableName="tc_user_hiddengeofencefolder" baseColumnNames="hiddengeofencefolderid"
+        constraintName="fk_user_hiddengeofencefolder_folder" referencedTableName="tc_geofence_folders"
+        referencedColumnNames="id" onDelete="CASCADE" />
+    <createIndex tableName="tc_user_hiddengeofencefolder" indexName="idx_user_hiddengeofencefolder_folder">
+      <column name="hiddengeofencefolderid" />
+    </createIndex>
+  </changeSet>
+
+</databaseChangeLog>

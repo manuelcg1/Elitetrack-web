@@ -13,7 +13,16 @@ import {
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
-const GeofenceDeleteDialog = ({ open, geofence, onClose, onConfirm, loading = false }) => (
+// note: aviso adicional (p. ej. «la ven 2 usuarios» cuando un administrador elimina para todos).
+const GeofenceDeleteDialog = ({
+  open,
+  geofence,
+  onClose,
+  onConfirm,
+  loading = false,
+  note = null,
+  confirmLabel = 'Eliminar geocerca',
+}) => (
   <Dialog
     open={open}
     onClose={loading ? undefined : onClose}
@@ -85,6 +94,12 @@ const GeofenceDeleteDialog = ({ open, geofence, onClose, onConfirm, loading = fa
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             Esta accion no se puede deshacer.
           </Typography>
+
+          {note && (
+            <Typography variant="body2" sx={{ mt: 1, color: 'warning.dark', fontWeight: 500 }}>
+              {note}
+            </Typography>
+          )}
         </Box>
       </Box>
     </DialogContent>
@@ -101,7 +116,7 @@ const GeofenceDeleteDialog = ({ open, geofence, onClose, onConfirm, loading = fa
         disabled={loading}
         startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <DeleteForeverIcon />}
       >
-        {loading ? 'Eliminando' : 'Eliminar geocerca'}
+        {loading ? 'Eliminando' : confirmLabel}
       </Button>
     </DialogActions>
   </Dialog>

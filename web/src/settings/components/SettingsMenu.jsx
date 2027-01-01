@@ -15,6 +15,7 @@ import CampaignIcon from '@mui/icons-material/Campaign';
 import CalculateIcon from '@mui/icons-material/Calculate';
 import TelegramIcon from '@mui/icons-material/Telegram';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { hasMenuKey } from '../../common/util/screens';
@@ -23,6 +24,28 @@ import { useAdministrator, useManager, useRestriction } from '../../common/util/
 import useFeatures from '../../common/util/useFeatures';
 import SideMenu from '../../common/components/SideMenu';
 import { COMPACT_DESKTOP_DRAWER_WIDTH } from '../../common/theme/navigation';
+import fetchOrThrow from '../../common/util/fetchOrThrow';
+
+// Geocercas y carpetas creadas por usuarios que ningún administrador ha revisado.
+const useGeofenceReviewPending = (admin) => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!admin) return undefined;
+    let active = true;
+    const load = () =>
+      fetchOrThrow('/api/geofences/review-pending')
+        .then((response) => response.json())
+        .then((data) => active && setCount(data.geofences + data.folders))
+        .catch(() => {});
+    load();
+    window.addEventListener('geofences-reviewed', load);
+    return () => {
+      active = false;
+      window.removeEventListener('geofences-reviewed', load);
+    };
+  }, [admin]);
+  return count;
+};
 
 const SettingsMenu = () => {
   const t = useTranslation();
@@ -39,13 +62,16 @@ const SettingsMenu = () => {
   const user = useSelector((state) => state.session.user);
   const screen = (key) => hasMenuKey(user, `settings.${key}`);
 
+  const reviewPending = useGeofenceReviewPending(admin);
+
   const path = location.pathname;
-  const item = (key, title, link, icon, selected = path === link) => ({
+  const item = (key, title, link, icon, selected = path === link, badge = 0) => ({
     key,
     title,
     link,
     icon,
     selected,
+    badge,
   });
 
   const sections = [
@@ -88,6 +114,7 @@ const SettingsMenu = () => {
               '/geofences',
               <DrawIcon />,
               path.startsWith('/settings/geofence'),
+              reviewPending,
             ),
             !features.disableGroups &&
               screen('groups') &&

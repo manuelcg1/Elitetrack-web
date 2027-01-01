@@ -100,6 +100,39 @@ const SideMenuItem = ({ item, query, mini }) => {
             <Highlight text={item.title} query={query} />
           </Box>
         )}
+        {item.badge > 0 && (
+          <Box
+            component="span"
+            aria-label={`${item.badge} sin revisar`}
+            sx={
+              mini
+                ? {
+                    position: 'absolute',
+                    top: 7,
+                    right: 9,
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    bgcolor: 'warning.main',
+                  }
+                : {
+                    ml: 'auto',
+                    minWidth: 20,
+                    height: 20,
+                    px: 0.75,
+                    borderRadius: 10,
+                    bgcolor: 'warning.main',
+                    color: 'warning.contrastText',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    lineHeight: '20px',
+                    textAlign: 'center',
+                  }
+            }
+          >
+            {mini ? null : item.badge}
+          </Box>
+        )}
       </ButtonBase>
     </Tooltip>
   );
