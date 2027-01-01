@@ -77,12 +77,11 @@ const MapGeofenceEdit = ({
     dispatch(geofencesActions.refresh(await loadGeofenceList(admin)));
   }, [dispatch, admin]);
 
+  // La lista la carga el árbol de Geo-Zonas; aquí solo se recarga tras dibujar o borrar en el mapa.
   useEffect(() => {
-    refreshGeofences();
-
     map.addControl(draw, theme.direction === 'rtl' ? 'top-right' : 'top-left');
     return () => map.removeControl(draw);
-  }, [refreshGeofences, draw, theme.direction]);
+  }, [draw, theme.direction]);
 
   useEffect(() => {
     if (geofenceType !== 'circle') return () => {};
@@ -249,11 +248,13 @@ const MapGeofenceEdit = ({
   }, [dispatch, geofences, refreshGeofences]);
 
   useEffect(() => {
-    draw.deleteAll();
-    Object.values(geofences).forEach((geofence) => {
-      if (visibleIds.includes(geofence.id)) {
-        draw.add(geofenceToFeature(theme, geofence));
-      }
+    // Un solo set() en vez de borrar y agregar una por una: más fluido con muchas visibles.
+    const visible = new Set(visibleIds);
+    draw.set({
+      type: 'FeatureCollection',
+      features: Object.values(geofences)
+        .filter((geofence) => visible.has(geofence.id))
+        .map((geofence) => geofenceToFeature(theme, geofence)),
     });
 
     if (geofenceType === 'polygon') {

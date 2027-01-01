@@ -6,6 +6,7 @@ import {
   Chip,
   Collapse,
   IconButton,
+  Skeleton,
   InputAdornment,
   Stack,
   TextField,
@@ -205,13 +206,12 @@ const GeofenceTreeNode = ({ node, level = 0, ctx }) => {
   const open = ctx.searching || openState;
 
   const isRoot = node.id === ROOT_PARENT_ID;
-  const geofenceIds = getFolderGeofenceIds(node);
-  const { visibleGeofenceIds } = ctx;
+  const geofenceIds = isRoot ? [] : getFolderGeofenceIds(node);
+  const { visibleSet } = ctx;
 
-  const checked =
-    geofenceIds.length > 0 && geofenceIds.every((id) => visibleGeofenceIds.includes(id));
-
-  const indeterminate = geofenceIds.some((id) => visibleGeofenceIds.includes(id)) && !checked;
+  const visibleCount = geofenceIds.reduce((count, id) => count + (visibleSet.has(id) ? 1 : 0), 0);
+  const checked = geofenceIds.length > 0 && visibleCount === geofenceIds.length;
+  const indeterminate = visibleCount > 0 && !checked;
 
   const folderOwned = ctx.owns(node);
   const folderPending = ctx.pending(node);
@@ -336,7 +336,8 @@ const GeofenceTreeNode = ({ node, level = 0, ctx }) => {
         </Box>
       )}
 
-      <Collapse in={open || isRoot} timeout={150}>
+      {/* Cerrada no se dibuja su contenido: con cientos de geocercas la pantalla abre al instante. */}
+      <Collapse in={open || isRoot} timeout={150} unmountOnExit>
         {node.children.map((child) => (
           <GeofenceTreeNode
             key={child.id}
@@ -372,7 +373,7 @@ const GeofenceTreeNode = ({ node, level = 0, ctx }) => {
 
                 <Checkbox
                   size="small"
-                  checked={visibleGeofenceIds.includes(geofence.id)}
+                  checked={visibleSet.has(geofence.id)}
                   onChange={(event) => ctx.onToggleGeofence(geofence.id, event.target.checked)}
                   sx={{ p: 0.5 }}
                 />
@@ -506,6 +507,7 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
   const [hiddenCount, setHiddenCount] = useState(0);
 
   const [folders, setFolders] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [users, setUsers] = useState({});
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -560,6 +562,7 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
       dispatch(geofencesActions.refresh(access.geofences.map((entry) => entry.geofence)));
     }
     dispatch(geofencesActions.clearVisible());
+    setLoaded(true);
   }, [dispatch, admin]);
 
   useEffect(() => {
@@ -810,14 +813,17 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
     }
   };
 
+  const visibleSet = useMemo(() => new Set(visibleGeofenceIds), [visibleGeofenceIds]);
+
   const ctx = {
     admin,
     users,
     canEdit,
     owns,
     pending,
-    visibleGeofenceIds,
-    searching: Boolean(search) || Boolean(filterMatches),
+    visibleSet,
+    // Solo la búsqueda abre las carpetas; los filtros las dejan contraídas.
+    searching: Boolean(search),
     onToggleGeofence: handleToggleGeofence,
     onToggleFolder: handleToggleFolder,
     onCreateFolder: handleCreateFolder,
@@ -906,7 +912,13 @@ const GeofenceTreeList = ({ onGeofenceSelected, onEditCircle }) => {
         )}
       </Box>
 
-      {admin ? (
+      {!loaded ? (
+        <Box sx={{ px: 0.5 }}>
+          {[72, 58, 64, 50, 68].map((width) => (
+            <Skeleton key={width} height={30} width={`${width}%`} />
+          ))}
+        </Box>
+      ) : admin ? (
         <>
           <GeofenceTreeNode node={tree} ctx={ctx} />
           {filterMatches && isEmpty(tree) && (
